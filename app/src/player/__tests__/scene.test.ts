@@ -1,0 +1,78 @@
+import { sceneAt, type SceneActor, type SceneStep } from '../scene';
+
+const actors: SceneActor[] = [
+  { id: 'refs', type: 'tape', label: 'Pages requested', items: [7, 0, 1, 2] },
+  { id: 'frames', type: 'memoryGrid', label: 'Memory (3 frames)', slots: 3 },
+];
+
+const steps: SceneStep[] = [
+  { set: { refs: { cursor: 0 }, frames: { cells: [null, null, null] } } },
+  { set: { frames: { cells: [7, null, null], flash: [0] } } },
+  {},
+  { set: { refs: { cursor: 2 }, frames: { cells: [7, 0, 1], flash: [1, 2] } } },
+  { set: { frames: { flash: [] } } },
+];
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(deepFreeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+describe('scene state at a step', () => {
+  test('before the first step, each actor has its own fields, without id and type', () => {
+    expect(sceneAt(actors, steps, -1)).toEqual({
+      refs: { label: 'Pages requested', items: [7, 0, 1, 2] },
+      frames: { label: 'Memory (3 frames)', slots: 3 },
+    });
+  });
+
+  test('each step merges its changes into the actors it names', () => {
+    expect(sceneAt(actors, steps, 1)).toEqual({
+      refs: { label: 'Pages requested', items: [7, 0, 1, 2], cursor: 0 },
+      frames: { label: 'Memory (3 frames)', slots: 3, cells: [7, null, null], flash: [0] },
+    });
+  });
+
+  test('a step without changes shows the same state as the step before', () => {
+    expect(sceneAt(actors, steps, 2)).toEqual(sceneAt(actors, steps, 1));
+  });
+
+  test('a field stays until a later step changes it', () => {
+    const last = sceneAt(actors, steps, 4);
+    expect(last.refs.cursor).toBe(2);
+    expect(last.frames.cells).toEqual([7, 0, 1]);
+    expect(last.frames.flash).toEqual([]);
+  });
+
+  test('going back is computing the earlier step: the result does not depend on call order', () => {
+    const fresh = sceneAt(actors, steps, 1);
+    sceneAt(actors, steps, 4);
+    sceneAt(actors, steps, 3);
+    expect(sceneAt(actors, steps, 1)).toEqual(fresh);
+  });
+
+  test('a step past the end counts as the last step', () => {
+    expect(sceneAt(actors, steps, 99)).toEqual(sceneAt(actors, steps, 4));
+  });
+
+  test('changes to an unknown actor, and changes that are not objects, are ignored', () => {
+    const odd: SceneStep[] = [{ set: { cache: { cells: [1] }, frames: [1, 2], refs: 'x' } }];
+    expect(sceneAt(actors, odd, 0)).toEqual(sceneAt(actors, odd, -1));
+  });
+
+  test('an actor id that names an object built-in is still just an unknown actor', () => {
+    const odd: SceneStep[] = [{ set: { constructor: { cells: [1] }, tostring: { x: 1 } } }];
+    expect(sceneAt(actors, odd, 0)).toEqual(sceneAt(actors, odd, -1));
+  });
+
+  test('never changes the lesson data', () => {
+    const frozenActors = deepFreeze(structuredClone(actors));
+    const frozenSteps = deepFreeze(structuredClone(steps));
+    expect(() => sceneAt(frozenActors, frozenSteps, 4)).not.toThrow();
+    expect(frozenActors).toEqual(actors);
+    expect(frozenSteps).toEqual(steps);
+  });
+});
