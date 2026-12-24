@@ -1,0 +1,5 @@
+# Keeps gitleaks' built-in rules. Any allowlist entry, with its reason, goes here.
+# CI scans every branch and tag it fetched (on pull requests also the merge commit);
+# a false positive already on main can only be cleared by such an entry.
+[extend]
+useDefault = true

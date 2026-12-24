@@ -42,7 +42,7 @@ npm-debug.log*
 .eslintcache
 *.tgz
 
-# Local AI-assistant and review files
+# Local tool settings and review files
 **/.claude/settings.local.json
 .review-loop/
 

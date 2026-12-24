@@ -1,0 +1,37 @@
+version: 2
+updates:
+  # Keeps the pinned action SHAs in .github/workflows up to date.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week before suggesting a new release, so a bad one is caught first.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Expo and its native packages must match the Expo SDK (and Expo Go), so they
+  # are upgraded together with `npx expo install --fix`, never one by one.
+  # Dependabot only updates the packages Expo does not manage. typescript, jest,
+  # @types/jest and @types/react are Expo-managed too (they move with the SDK), so
+  # Dependabot leaves them alone as well.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # `allow` also limits Dependabot security-update pull requests to these
+    # packages; Dependabot alerts still report every vulnerable package.
+    allow:
+      - dependency-name: zod
+      - dependency-name: "@tanstack/react-query"
+      - dependency-name: "@testing-library/react-native"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      npm:
+        patterns: ["*"]
