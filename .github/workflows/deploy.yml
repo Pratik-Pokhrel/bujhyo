@@ -1,0 +1,145 @@
+# Checks every push and every pull request into main. Only main is deployed to
+# GitHub Pages.
+#
+# The deploy job needs both other jobs, so a failed test, a broken lesson or a
+# leaked secret stops the deploy and the live site stays as it was.
+# Every action is pinned to a full commit SHA; Dependabot keeps the pins fresh.
+name: Check and deploy
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only by default. Only the deploy job gets more.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Outdated runs on branches and pull requests are cancelled. A run on main is
+  # never cancelled once it has started (it may be deploying). A newer push to main
+  # still replaces one that is waiting, which is safe: every run checks the full
+  # history of main and deploys the newest commit.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+
+jobs:
+  # Scans every branch and tag it fetched (on pull requests also the merge commit), so a
+  # leak stops the deploy until it is removed from there (or that branch or tag is
+  # deleted). Main cannot be rewritten (force pushes are blocked), so a false positive
+  # there needs an entry in .gitleaks.toml.
+  secrets:
+    name: Scan for secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz, from the release's checksums file.
+      # Dependabot does not update this pin: change both lines together.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+
+      - name: Scan the full history
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose --no-banner .
+
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so lessons can be compared with every version published on main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Offline, the check compares with the version list inside the installed expo
+      # package, so the result depends only on the lockfile, not on Expo's servers.
+      # That is the list of packages bundled with the SDK. typescript, jest,
+      # @types/jest and @types/react are not on it and are matched only by the online
+      # check, run locally after changing packages.
+      - name: Check package versions match Expo SDK
+        env:
+          EXPO_OFFLINE: "1"
+        run: npx expo install --check
+
+      # Typed route links (typedRoutes in app.json) are generated only by the dev
+      # server, so CI checks types without them.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test -- --ci
+
+      - name: Content build tests
+        run: npm run test:tools
+
+      # Only main deploys, so a lesson version that ever appeared on main must never
+      # get other content. The full checkout provides origin/main on every event.
+      # This relies on main changing only through pull requests and never being
+      # force-pushed, which the repository's protect-main ruleset enforces.
+      - name: Check and build lessons
+        run: npm run build:content -- --history origin/main
+
+      - name: Build the website
+        run: npx expo export --platform web
+
+      - name: Add the lessons and the 404 page
+        run: |
+          cp -r ../content/dist dist/content
+          # A deploy from Actions never runs Jekyll, so no .nojekyll is needed.
+          # GitHub Pages has no file for an app address such as /bujhyo/lesson/x,
+          # so it serves 404.html; a copy of the app opens the right screen.
+          cp dist/index.html dist/404.html
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: app/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    # Pull requests are checked, never published.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [secrets, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

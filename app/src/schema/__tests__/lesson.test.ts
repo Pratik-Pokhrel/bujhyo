@@ -1,5 +1,5 @@
-import { checkLessonSet, type LessonFile } from '../checks';
-import { Lesson, MAX_STEPS, MIN_STEPS, type Course } from '../lesson';
+import { checkLessonSet, findUnknownKeys, type LessonFile } from '../checks';
+import { Course, ENGINE_VERSION, Lesson } from '../lesson';
 
 const say = (text: string) => ({ say: text });
 
@@ -84,11 +84,173 @@ describe('lesson schema', () => {
     ]);
   });
 
-  test(`rejects fewer than ${MIN_STEPS} or more than ${MAX_STEPS} steps`, () => {
-    const { steps } = scripted();
-    expect(errorsOf(scripted({ steps: steps.slice(0, MIN_STEPS - 1) }))).not.toEqual([]);
-    const tooMany = [...steps, ...Array.from({ length: MAX_STEPS }, () => say('More.'))];
-    expect(errorsOf(scripted({ steps: tooMany }))).not.toEqual([]);
+  // Limits are tested with written-out numbers.
+  // From the plan: 6 to 14 steps, captions (say) of about 25 words -> 170 characters,
+  // 3 to 5 minutes, 2 to 4 options, lesson titles of 60, summaries of 140, a source of at
+  // least 10 characters, 1 to 3 actors and a two-line recap.
+  // This project's own choices: 170 characters for q, why, mistake and recap lines,
+  // option text of 60, actor labels of 40 and course titles of 60.
+  const accepts = (overrides: Record<string, unknown>) => errorsOf(scripted(overrides)).length === 0;
+  const many = <T>(length: number, item: (index: number) => T) =>
+    Array.from({ length }, (_, index) => item(index));
+
+  test('accepts 6 to 14 steps, not 5 or 15', () => {
+    const steps = (length: number) =>
+      many(length, (index) => (index === 3 ? scripted().steps[3] : say('A step.')));
+    expect([5, 6, 14, 15].map((n) => accepts({ steps: steps(n) }))).toEqual([
+      false, true, true, false,
+    ]);
+  });
+
+  test('accepts a caption of 170 characters, not 171', () => {
+    const steps = (length: number) => [say('a'.repeat(length)), ...scripted().steps.slice(1)];
+    expect([170, 171].map((n) => accepts({ steps: steps(n) }))).toEqual([true, false]);
+  });
+
+  test('accepts 2 to 4 answer options, not 1 or 5', () => {
+    const steps = (length: number) => [
+      { ask: { q: 'Which?', options: many(length, String), answer: 0, why: 'Because.' } },
+      ...scripted().steps.slice(1),
+    ];
+    expect([1, 2, 4, 5].map((n) => accepts({ steps: steps(n) }))).toEqual([
+      false, true, true, false,
+    ]);
+  });
+
+  test('accepts 1 or 2 recap lines, not 0 or 3', () => {
+    expect([0, 1, 2, 3].map((n) => accepts({ recap: many(n, () => 'A line.') }))).toEqual([
+      false, true, true, false,
+    ]);
+  });
+
+  const question = (ask: Record<string, unknown>) => [
+    { ask: { q: 'Which?', options: ['a', 'b'], answer: 0, why: 'Because.', ...ask } },
+    ...scripted().steps.slice(1),
+  ];
+
+  test('accepts option text of 60 characters, not 61', () => {
+    const steps = (length: number) => question({ options: ['a'.repeat(length), 'b'] });
+    expect([60, 61].map((n) => accepts({ steps: steps(n) }))).toEqual([true, false]);
+  });
+
+  test('accepts questions, reasons, mistakes and recap lines of 170 characters, not 171', () => {
+    const fields: ((value: string) => Record<string, unknown>)[] = [
+      (q) => ({ steps: question({ q }) }),
+      (why) => ({ steps: question({ why }) }),
+      (mistake) => ({ mistake }),
+      (line) => ({ recap: [line] }),
+    ];
+    for (const field of fields) {
+      expect([170, 171].map((n) => accepts(field('a'.repeat(n))))).toEqual([true, false]);
+    }
+  });
+
+  test('needs a source of at least 10 characters to publish', () => {
+    expect([9, 10].map((n) => accepts({ checkedAgainst: 'a'.repeat(n) }))).toEqual([false, true]);
+  });
+
+  test('accepts course titles of 60 characters, not 61', () => {
+    const titled = (length: number) => Course.safeParse({ id: 'os', title: 'a'.repeat(length) });
+    expect([60, 61].map((n) => titled(n).success)).toEqual([true, false]);
+  });
+
+  test('rejects text made only of spaces', () => {
+    const blank = '   ';
+    const overrides = [
+      { title: blank },
+      { summary: blank },
+      { mistake: blank },
+      { recap: [blank] },
+      { steps: [say(blank), ...scripted().steps.slice(1)] },
+      { steps: question({ q: blank }) },
+      { steps: question({ why: blank }) },
+      { steps: question({ options: [blank, 'b'] }) },
+      { scene: { actors: [{ id: 'frames', type: 'memoryGrid', label: blank }] } },
+    ];
+    for (const override of overrides) {
+      expect(errorsOf(scripted(override))).toEqual(['must not be blank']);
+    }
+    expect(Course.safeParse({ id: 'os', title: blank }).success).toBe(false);
+  });
+
+  test('needs whole numbers for version, minEngine and minutes', () => {
+    expect([0, 1.5, 1].map((version) => accepts({ version }))).toEqual([false, false, true]);
+    expect([0, 1.5, 1].map((minEngine) => accepts({ minEngine }))).toEqual([false, false, true]);
+    expect(accepts({ minutes: 3.5 })).toBe(false);
+  });
+
+  test('needs a whole answer index of 0 or more', () => {
+    expect([-1, 0.5, 0].map((answer) => accepts({ steps: question({ answer }) }))).toEqual([
+      false, false, true,
+    ]);
+  });
+
+  test('needs a whole atStep of 0 or more', () => {
+    const at = (atStep: number) =>
+      errorsOf(simulated({ questions: [{ ...simulated().questions[0], atStep }] })).length === 0;
+    expect([-1, 0.5, 0].map(at)).toEqual([false, false, true]);
+  });
+
+  test('checks the fields of a control', () => {
+    // An empty name is among the params, so only the name rule can reject it.
+    const control = (fields: Record<string, unknown>) =>
+      simulated({ params: { frames: 3, '': 1 }, controls: [{ param: 'frames', ...fields }] });
+    expect(errorsOf(control({ maxLength: 1 }))).toEqual([]);
+    expect(errorsOf(control({ maxLength: 0 }))).not.toEqual([]);
+    expect(errorsOf(control({ param: '' }))).not.toEqual([]);
+    expect(errorsOf(control({ options: ['fifo'] }))).toEqual([]);
+    expect(errorsOf(control({ options: [1] }))).not.toEqual([]);
+    expect(Lesson.parse(control({}))).toMatchObject({ controls: [{ type: 'number' }] });
+  });
+
+  test('applies the id pattern to every id', () => {
+    const places: ((id: string) => Record<string, unknown>)[] = [
+      (id) => ({ id }),
+      (course) => ({ course }),
+      (id) => ({ prerequisites: [id] }),
+      (id) => ({ scene: { actors: [{ id, type: 'tape' }] } }),
+      (id) => ({ steps: [{ say: 'A.', set: { [id]: {} } }, ...scripted().steps.slice(1)] }),
+    ];
+    for (const place of places) {
+      expect(accepts(place('os-page-2'))).toBe(true);
+      for (const bad of ['OS', 'os--x', '-os', 'os-', 'os_x']) {
+        expect([bad, accepts(place(bad))]).toEqual([bad, false]);
+      }
+    }
+  });
+
+  test('does not count spaces around the source towards its 10 characters', () => {
+    expect(accepts({ checkedAgainst: '        ab' })).toBe(false);
+    expect(accepts({ checkedAgainst: '  abcdefghij  ' })).toBe(true);
+  });
+
+  test('accepts only the statuses draft and published', () => {
+    expect(accepts({ status: 'Published' })).toBe(false);
+  });
+
+  test('accepts only the known control types', () => {
+    const controls = [{ param: 'frames', type: 'slider' }];
+    expect(errorsOf(simulated({ controls }))).not.toEqual([]);
+  });
+
+  test('needs params for a simulated lesson', () => {
+    // Without controls, nothing else looks at the params.
+    expect(errorsOf(simulated({ params: undefined, controls: [] }))).not.toEqual([]);
+  });
+
+  test('keeps the spaces around text as written', () => {
+    expect(Lesson.parse(scripted({ title: ' Spaced ' })).title).toBe(' Spaced ');
+  });
+
+  test('accepts 1 to 3 actors, not 0 or 4', () => {
+    const actors = (length: number) => [
+      ...scripted().scene.actors,
+      ...many(3, (index) => ({ id: `extra-${index}`, type: 'tape' })),
+    ].slice(0, length);
+    const steps = many(6, (index) => (index === 3 ? scripted().steps[3] : say('A step.')));
+    expect([0, 1, 3, 4].map((n) => accepts({ steps, scene: { actors: actors(n) } }))).toEqual([
+      false, true, true, false,
+    ]);
   });
 
   test('rejects an answer that points past the options', () => {
@@ -115,6 +277,87 @@ describe('lesson schema', () => {
   test('rejects a future schema version', () => {
     expect(errorsOf(scripted({ schema: 2 }))).not.toEqual([]);
   });
+
+  test('allows only 3 to 5 minutes', () => {
+    expect(errorsOf(scripted({ minutes: 2 }))).not.toEqual([]);
+    expect(errorsOf(scripted({ minutes: 3 }))).toEqual([]);
+    expect(errorsOf(scripted({ minutes: 5 }))).toEqual([]);
+    expect(errorsOf(scripted({ minutes: 6 }))).not.toEqual([]);
+  });
+
+  test('accepts titles up to 60, summaries up to 140 and actor labels up to 40 characters', () => {
+    expect(errorsOf(scripted({ title: 'a'.repeat(60) }))).toEqual([]);
+    expect(errorsOf(scripted({ title: 'a'.repeat(61) }))).not.toEqual([]);
+    expect(errorsOf(scripted({ summary: 'a'.repeat(140) }))).toEqual([]);
+    expect(errorsOf(scripted({ summary: 'a'.repeat(141) }))).not.toEqual([]);
+    const labelled = (label: string) =>
+      scripted({ scene: { actors: [{ id: 'frames', type: 'memoryGrid', label }] } });
+    expect(errorsOf(labelled('a'.repeat(40)))).toEqual([]);
+    expect(errorsOf(labelled('a'.repeat(41)))).not.toEqual([]);
+  });
+
+  test('gives a simulated lesson empty controls and questions by default', () => {
+    const lesson = Lesson.parse(
+      simulated({ status: 'draft', controls: undefined, questions: undefined }),
+    );
+    expect(lesson).toMatchObject({ controls: [], questions: [] });
+  });
+
+  test('rejects a published simulated lesson that leaves out its questions', () => {
+    expect(errorsOf(simulated({ questions: undefined }))).toEqual([
+      expect.stringContaining('predict question'),
+    ]);
+  });
+
+  test('rejects a control for a param that does not exist, even in a draft', () => {
+    const controls = [{ param: 'frame', min: 1, max: 5 }];
+    expect(errorsOf(simulated({ controls }))).toEqual(['"frame" is not one of the params']);
+    expect(errorsOf(simulated({ controls, status: 'draft' }))).toEqual([
+      '"frame" is not one of the params',
+    ]);
+  });
+
+  test('rejects a control whose min is greater than its max', () => {
+    expect(errorsOf(simulated({ controls: [{ param: 'frames', min: 5, max: 1 }] }))).toEqual([
+      'min must not be greater than max',
+    ]);
+    expect(errorsOf(simulated({ controls: [{ param: 'frames', min: 3, max: 3 }] }))).toEqual([]);
+  });
+});
+
+describe('unknown keys', () => {
+  const unknownIn = (data: unknown) => findUnknownKeys(data, Lesson.parse(data));
+
+  test('reports misspelled fields with their path', () => {
+    const steps: Record<string, unknown>[] = [...scripted().steps];
+    steps[4] = { say: 'Five.', sett: { frames: {} } };
+    expect(unknownIn(scripted({ steps, prerequisite: ['os-first'], titel: 'x' }))).toEqual([
+      'steps.4.sett',
+      'prerequisite',
+      'titel',
+    ]);
+  });
+
+  test('looks inside questions and controls', () => {
+    const steps: Record<string, unknown>[] = [...scripted().steps];
+    steps[3] = {
+      ask: { q: 'Which?', options: ['a', 'b'], answer: 0, why: 'Because.', hint: 'x' },
+    };
+    expect(unknownIn(scripted({ steps }))).toEqual(['steps.3.ask.hint']);
+    expect(unknownIn(simulated({ controls: [{ param: 'frames', mn: 1 }] }))).toEqual([
+      'controls.0.mn',
+    ]);
+  });
+
+  test('keeps extra actor fields and anything inside set and params', () => {
+    const steps: Record<string, unknown>[] = [...scripted().steps];
+    steps[1] = { say: 'Two.', set: { frames: { anything: { at: 'all' } } } };
+    const scene = {
+      actors: [{ id: 'frames', type: 'memoryGrid', slots: 3, items: [{ deep: 1 }] }],
+    };
+    expect(unknownIn(scripted({ steps, scene }))).toEqual([]);
+    expect(unknownIn(simulated({ params: { frames: 3, extra: { nested: true } } }))).toEqual([]);
+  });
 });
 
 describe('lesson set checks', () => {
@@ -136,8 +379,11 @@ describe('lesson set checks', () => {
   });
 
   test('rejects duplicate ids', () => {
-    const errors = checkLessonSet([file(scripted()), file(scripted(), 'os/os-sample.json')], courses);
-    expect(errors.map((e) => e.message)).toContainEqual(expect.stringContaining('also used by'));
+    const files = [file(scripted(), 'os/first.json'), file(scripted(), 'os/second.json')];
+    const errors = checkLessonSet(files, courses);
+    expect(errors.map((e) => e.message)).toContain(
+      'lesson id "os-sample" is also used by lessons/os/first.json',
+    );
   });
 
   test('rejects an unknown course', () => {
@@ -149,7 +395,9 @@ describe('lesson set checks', () => {
     const steps: unknown[] = [...scripted().steps];
     steps[1] = { say: 'Two.', set: { cache: { cells: [] } } };
     const errors = checkLessonSet([file(scripted({ steps }))], courses);
-    expect(errors.map((e) => e.message)).toEqual([expect.stringContaining('"cache"')]);
+    expect(errors.map((e) => e.message)).toEqual([
+      'steps.1.set: "cache" is not an actor in the scene',
+    ]);
   });
 
   test('rejects a published lesson whose prerequisite is missing or a draft', () => {
@@ -164,6 +412,47 @@ describe('lesson set checks', () => {
 
   test('rejects a lesson that lists itself as a prerequisite', () => {
     const errors = checkLessonSet([file(scripted({ prerequisites: ['os-sample'] }))], courses);
-    expect(errors.map((e) => e.message)).toContainEqual(expect.stringContaining('own prerequisite'));
+    expect(errors.map((e) => e.message)).toEqual(['a lesson cannot be its own prerequisite']);
+  });
+
+  test('reports each prerequisite loop once, on its first lesson', () => {
+    const lesson = (id: string, ...prerequisites: string[]) =>
+      file(scripted({ id, prerequisites }));
+    const files = [
+      lesson('os-c', 'os-a'),
+      lesson('os-b', 'os-c'),
+      lesson('os-a', 'os-b'),
+      lesson('os-e', 'os-d'),
+      lesson('os-d', 'os-e'),
+      lesson('os-f', 'os-a'),
+    ];
+    const expected = [
+      { path: 'os/os-a.json', message: 'prerequisites form a loop: os-a -> os-b -> os-c -> os-a' },
+      { path: 'os/os-d.json', message: 'prerequisites form a loop: os-d -> os-e -> os-d' },
+    ];
+    expect(checkLessonSet(files, courses)).toEqual(expected);
+    expect(checkLessonSet([...files].reverse(), courses)).toEqual(expected);
+  });
+
+  test('rejects two actors with the same id', () => {
+    const actor = { id: 'frames', type: 'memoryGrid' };
+    const errors = checkLessonSet([file(scripted({ scene: { actors: [actor, actor] } }))], courses);
+    expect(errors.map((e) => e.message)).toEqual(['two actors in the scene share an id']);
+  });
+
+  test('reports a duplicated course id once', () => {
+    const twice = [...courses, ...courses, ...courses];
+    expect(checkLessonSet([], twice)).toEqual([
+      { path: 'courses.json', message: 'course id "os" is used more than once' },
+    ]);
+  });
+
+  test('rejects a published lesson that needs a newer engine, but not a draft', () => {
+    const minEngine = ENGINE_VERSION + 1;
+    const errors = checkLessonSet([file(scripted({ minEngine }))], courses);
+    expect(errors.map((e) => e.message)).toEqual([
+      `needs lesson engine ${minEngine}, but this app supports up to ${ENGINE_VERSION}`,
+    ]);
+    expect(checkLessonSet([file(scripted({ minEngine, status: 'draft' }))], courses)).toEqual([]);
   });
 });

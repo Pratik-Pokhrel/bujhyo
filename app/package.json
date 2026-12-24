@@ -9,6 +9,7 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
+    "test:tools": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.test.mjs",
     "check:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs --check",
     "build:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs"
   },
