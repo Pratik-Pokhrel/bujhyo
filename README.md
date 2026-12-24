@@ -38,3 +38,5 @@ npx expo install --check                        # after changing packages: compa
 ## Licence
 
 Code: [MIT](LICENSE).
+
+Lessons (`content/`): [CC BY-SA 4.0](content/LICENSE).
