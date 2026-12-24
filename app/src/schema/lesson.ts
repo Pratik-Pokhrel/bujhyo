@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
 /**
- * The rules for a valid lesson file. Used by the app, the tests and the content
- * build (tools/build-content.mjs), so a lesson is checked the same way everywhere.
+ * The rules for a valid lesson file. Used by the tests and the content build
+ * (tools/build-content.mjs) now, and by the app once it loads lessons (plan,
+ * Phase 2 and 4), so a lesson is checked the same way everywhere.
  *
  * Only add fields; never change what an existing field means. Old apps read new
- * lessons through `schema` and `minEngine` (plan, section 9).
+ * lessons through `schema` and `minEngine` (plan, sections 9 and 22).
  */
 
 /** The lesson format version this file describes. */
@@ -18,6 +19,12 @@ export const ENGINE_VERSION = 1;
 export const MIN_STEPS = 6;
 export const MAX_STEPS = 14;
 const MAX_CAPTION = 170;
+
+/** Text that is shown to the learner or kept as a record. It is checked, never trimmed. */
+const Text = (max?: number) => {
+  const text = max === undefined ? z.string() : z.string().max(max);
+  return text.refine((value) => value.trim().length > 0, 'must not be blank');
+};
 
 const Id = z
   .string()
@@ -39,16 +46,16 @@ export const SIMULATORS = ['cpuScheduling', 'pageReplacement', 'diskScheduling']
 export const Actor = z.looseObject({
   id: Id,
   type: z.enum(BLOCK_TYPES),
-  label: z.string().max(40).optional(),
+  label: Text(40).optional(),
 });
 
 /** A predict question: the learner commits to an answer before seeing the result. */
 export const Ask = z
   .object({
-    q: z.string().min(1).max(MAX_CAPTION),
-    options: z.array(z.string().min(1).max(60)).min(2).max(4),
+    q: Text(MAX_CAPTION),
+    options: z.array(Text(60)).min(2).max(4),
     answer: z.number().int().nonnegative(),
-    why: z.string().min(1).max(MAX_CAPTION),
+    why: Text(MAX_CAPTION),
   })
   .refine((ask) => ask.answer < ask.options.length, {
     message: 'answer must be the index of one of the options',
@@ -57,7 +64,7 @@ export const Ask = z
 
 export const Step = z
   .object({
-    say: z.string().min(1).max(MAX_CAPTION).optional(),
+    say: Text(MAX_CAPTION).optional(),
     set: z.record(Id, z.unknown()).optional(),
     ask: Ask.optional(),
   })
@@ -72,14 +79,15 @@ const LessonBase = z.object({
   minEngine: z.number().int().positive(),
   status: z.enum(['draft', 'published']),
   course: Id,
-  title: z.string().min(1).max(60),
-  summary: z.string().min(1).max(140),
-  minutes: z.number().int().min(1).max(10),
+  title: Text(60),
+  summary: Text(140),
+  minutes: z.number().int().min(3).max(5),
   prerequisites: z.array(Id).default([]),
   /** What the lesson was checked against. Required before publishing. */
   checkedAgainst: z.string().optional(),
-  mistake: z.string().min(1).max(MAX_CAPTION),
-  recap: z.array(z.string().min(1).max(MAX_CAPTION)).min(1).max(3),
+  mistake: Text(MAX_CAPTION),
+  /** Plan, section 2: a lesson ends with a two-line recap. */
+  recap: z.array(Text(MAX_CAPTION)).min(1).max(2),
 });
 
 const ScriptedLesson = LessonBase.extend({
@@ -115,6 +123,26 @@ const SimulatedLesson = LessonBase.extend({
 export const Lesson = z
   .discriminatedUnion('kind', [ScriptedLesson, SimulatedLesson])
   .superRefine((lesson, ctx) => {
+    // Checked for drafts too: a broken control is a mistake at any stage.
+    if (lesson.kind === 'simulated') {
+      lesson.controls.forEach((control, index) => {
+        if (!Object.hasOwn(lesson.params, control.param)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['controls', index, 'param'],
+            message: `"${control.param}" is not one of the params`,
+          });
+        }
+        if (control.min !== undefined && control.max !== undefined && control.min > control.max) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['controls', index, 'min'],
+            message: 'min must not be greater than max',
+          });
+        }
+      });
+    }
+
     if (lesson.status !== 'published') return;
 
     if (!lesson.checkedAgainst || lesson.checkedAgainst.trim().length < 10) {
@@ -142,7 +170,7 @@ export type Lesson = z.infer<typeof Lesson>;
 
 export const Course = z.object({
   id: Id,
-  title: z.string().min(1).max(60),
+  title: Text(60),
 });
 
 export const Courses = z.array(Course).min(1);

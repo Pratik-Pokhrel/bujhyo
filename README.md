@@ -25,10 +25,14 @@ Needs Node.js 22.18+, 24.3+ or 26+ (an LTS release; developed on 26 LTS) and the
 ```powershell
 cd app
 npm ci
-npx expo start         # scan the QR code with Expo Go; press w for the web version
-npm test               # unit tests
-npm run typecheck      # TypeScript check
-npm run check:content  # check every lesson file
+npx expo start                                  # scan the QR code with Expo Go; press w for the web version
+npm test                                        # unit tests
+npm run typecheck                               # TypeScript check
+npm run check:content                           # check every lesson file
+npm run test:tools                              # tests for the content build script
+npm run build:content                           # check the lessons and write content/dist
+npm run check:content -- --history origin/main  # also check published lessons kept their content
+npx expo install --check                        # after changing packages: compare them with Expo SDK 58
 ```
 
 ## Licence

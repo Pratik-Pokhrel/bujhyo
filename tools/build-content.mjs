@@ -2,125 +2,199 @@
 /**
  * Validates every lesson and builds the files the app downloads.
  *
- *   node tools/build-content.mjs           validate, then write content/dist
- *   node tools/build-content.mjs --check   validate only, write nothing
+ *   node tools/build-content.mjs                     validate, then write content/dist
+ *   node tools/build-content.mjs --check             validate only, write nothing
+ *   node tools/build-content.mjs --history <git-ref> also compare with every lesson version
+ *                                                    published in the history of that ref
+ *   node tools/build-content.mjs --root <dir>        use the content/ folder of another repository
  *
  * Run it from app/ with `npm run build:content` or `npm run check:content`.
- * It imports the app's TypeScript schema directly (Node 22.18+ strips the types),
- * so the app, the tests and this build share one set of rules.
+ * It imports the app's TypeScript code directly (Node 22.18+ strips the types), so
+ * this build and the tests share one set of rules, which the app will also use once
+ * it loads lessons (plan, Phase 2 and 4). The rules live in app/src/schema; this
+ * file only reads, writes and prints.
  *
- * Output (only lessons with status "published"):
+ * The build checks the lesson format, rejects misspelled (unknown) and duplicated
+ * fields, and checks the lessons against each other and the course list. With
+ * --history origin/main, a lesson version published on main can never get other
+ * content. That check relies on main changing only through pull requests and never
+ * being force-pushed, which the repository's protect-main ruleset enforces.
+ *
+ * Output (only lessons with status "published", each file as its author wrote it,
+ * with the keys in a fixed order):
  *   content/dist/manifest.json              every published lesson, with its SHA-256
- *   content/dist/lessons/<id>.v<version>.json   one file per lesson version, never changed
+ *   content/dist/lessons/<id>.v<version>.json   one file per lesson version
  *
  * Exits with code 1 and lists every problem if any file is invalid, so a broken
  * lesson stops the pipeline before anything is published.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-import { checkLessonSet } from '../app/src/schema/checks.ts';
-import { Courses, Lesson, SCHEMA_VERSION } from '../app/src/schema/lesson.ts';
+import { buildContent } from '../app/src/schema/build.ts';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const contentDir = path.join(root, 'content');
-const lessonsDir = path.join(contentDir, 'lessons');
-const distDir = path.join(contentDir, 'dist');
-const checkOnly = process.argv.includes('--check');
-
-const errors = [];
-const report = (file, message) => errors.push(`${file}: ${message}`);
 const toPosix = (p) => p.split(path.sep).join('/');
 
-async function readJson(file) {
-  try {
-    return JSON.parse(await readFile(file, 'utf8'));
-  } catch (error) {
-    report(toPosix(path.relative(contentDir, file)), `cannot read JSON (${error.message})`);
-    return undefined;
-  }
-}
-
-function formatIssues(issues) {
-  return issues.map((issue) => {
-    const where = issue.path.length ? issue.path.join('.') : '(file)';
-    return `${where}: ${issue.message}`;
-  });
-}
-
-async function findLessonFiles(dir) {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
-    .map((entry) => path.join(entry.parentPath, entry.name))
-    .sort();
-}
-
-const coursesData = await readJson(path.join(contentDir, 'courses.json'));
-let courses = [];
-if (coursesData !== undefined) {
-  const result = Courses.safeParse(coursesData);
-  if (result.success) courses = result.data;
-  else for (const line of formatIssues(result.error.issues)) report('courses.json', line);
-}
-
-const lessonFiles = [];
-for (const file of await findLessonFiles(lessonsDir)) {
-  const relative = toPosix(path.relative(lessonsDir, file));
-  const data = await readJson(file);
-  if (data === undefined) continue;
-  const result = Lesson.safeParse(data);
-  if (!result.success) {
-    for (const line of formatIssues(result.error.issues)) report(`lessons/${relative}`, line);
-    continue;
-  }
-  lessonFiles.push({ path: relative, lesson: result.data });
-}
-
-for (const { path: file, message } of checkLessonSet(lessonFiles, courses)) {
-  report(file === 'courses.json' ? file : `lessons/${file}`, message);
-}
-
-if (errors.length > 0) {
+function fail(errors) {
   console.error(`Content check failed with ${errors.length} problem(s):`);
   for (const error of errors) console.error(`  - ${error}`);
   process.exit(1);
 }
 
-const published = lessonFiles.filter(({ lesson }) => lesson.status === 'published');
-const drafts = lessonFiles.length - published.length;
-console.log(
-  `Content check passed: ${lessonFiles.length} lesson file(s), ${published.length} published, ${drafts} draft(s).`,
-);
+function readArguments() {
+  try {
+    return parseArgs({
+      options: { check: { type: 'boolean' }, history: { type: 'string' }, root: { type: 'string' } },
+    }).values;
+  } catch (error) {
+    return fail([`arguments: ${error.message}`]);
+  }
+}
 
-if (checkOnly) process.exit(0);
+const options = readArguments();
+const root = path.resolve(options.root ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
+const contentDir = path.join(root, 'content');
+const lessonsDir = path.join(contentDir, 'lessons');
+const distDir = path.join(contentDir, 'dist');
 
-await rm(distDir, { recursive: true, force: true });
-await mkdir(path.join(distDir, 'lessons'), { recursive: true });
+// File and git problems. They are listed together with the problems in the lessons.
+const ioErrors = [];
 
-const manifestLessons = [];
-for (const { lesson } of published.sort((a, b) => a.lesson.id.localeCompare(b.lesson.id))) {
-  const body = JSON.stringify(lesson);
-  const file = `lessons/${lesson.id}.v${lesson.version}.json`;
-  await writeFile(path.join(distDir, file), body);
-  manifestLessons.push({
-    id: lesson.id,
-    course: lesson.course,
-    title: lesson.title,
-    summary: lesson.summary,
-    minutes: lesson.minutes,
-    kind: lesson.kind,
-    version: lesson.version,
-    minEngine: lesson.minEngine,
-    prerequisites: lesson.prerequisites,
-    file,
-    bytes: Buffer.byteLength(body),
-    sha256: createHash('sha256').update(body).digest('hex'),
+async function readText(file) {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    ioErrors.push(`${toPosix(path.relative(contentDir, file))}: cannot read file (${error.message})`);
+    return undefined;
+  }
+}
+
+async function readLessons() {
+  let entries;
+  try {
+    entries = await readdir(lessonsDir, { withFileTypes: true, recursive: true });
+  } catch (error) {
+    ioErrors.push(`lessons: cannot read the folder content/lessons (${error.message})`);
+    return [];
+  }
+  const lessons = [];
+  for (const entry of entries) {
+    // Any case is picked up here, so that "lesson.JSON" is reported and not skipped.
+    if (!entry.isFile() || !/\.json$/i.test(entry.name)) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const text = await readText(file);
+    if (text !== undefined) lessons.push({ path: toPosix(path.relative(lessonsDir, file)), text });
+  }
+  return lessons;
+}
+
+function git(...args) {
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
 
-const manifest = { schema: SCHEMA_VERSION, courses, lessons: manifestLessons };
+/** Whether the checked-out commit contains `commit`. */
+function isContained(commit) {
+  try {
+    git('merge-base', '--is-ancestor', commit, 'HEAD');
+    return true;
+  } catch (error) {
+    if (error.status === 1) return false;
+    throw error;
+  }
+}
+
+/** Every state each lesson file has had in the history of `ref`. */
+function readHistory(ref) {
+  let commit;
+  try {
+    commit = git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`).trim();
+  } catch {
+    ioErrors.push(`--history: "${ref}" is not a commit that git can find`);
+    return undefined;
+  }
+  try {
+    if (git('rev-parse', '--is-shallow-repository').trim() === 'true') {
+      ioErrors.push(
+        '--history: this is a shallow clone, so earlier versions cannot be checked; fetch the full history first (git fetch --unshallow)',
+      );
+      return undefined;
+    }
+    // First parents only: these are the states the branch itself has had, and a merge
+    // shows what it changed. This relies on main changing only through pull requests
+    // and never being force-pushed, which the protect-main ruleset enforces.
+    // The options keep a person's own git settings from hiding a state;
+    // --diff-merges=first-parent and --no-color are safeguards current git does not need.
+    const log = git(
+      '-c',
+      'log.showRoot=true',
+      'log',
+      '--no-show-signature',
+      '--no-color',
+      '--no-renames',
+      '--first-parent',
+      '--diff-merges=first-parent',
+      '--format=%x01%H',
+      '--name-only',
+      '-z',
+      '--diff-filter=AM',
+      commit,
+      '--',
+      'content/lessons',
+    );
+    const states = [];
+    let current;
+    let contained;
+    for (const entry of log.split('\0')) {
+      const item = entry.replace(/^\n/, '');
+      if (item.startsWith('\x01')) {
+        current = item.slice(1);
+        contained = isContained(current);
+      } else if (item.endsWith('.json')) {
+        states.push({
+          path: item.replace(/^.*?content\/lessons\//, ''),
+          text: git('cat-file', 'blob', `${current}:${item}`),
+          contained,
+        });
+      }
+    }
+    return states;
+  } catch (error) {
+    ioErrors.push(`--history: cannot read the lessons in the history of "${ref}" (${error.message})`);
+    return undefined;
+  }
+}
+
+// A missing course list is reported by the build itself.
+const courses = await readFile(path.join(contentDir, 'courses.json'), 'utf8').catch(() => undefined);
+const lessons = await readLessons();
+const history = options.history === undefined ? undefined : readHistory(options.history);
+
+const { errors, counts, manifest, outputs } = buildContent({
+  courses,
+  lessons,
+  history,
+  sha256: (text) => createHash('sha256').update(text).digest('hex'),
+});
+const problems = [...ioErrors, ...errors];
+if (problems.length > 0) fail(problems);
+
+console.log(
+  `Content check passed: ${counts.files} lesson file(s), ${counts.published} published, ${counts.drafts} draft(s).`,
+);
+
+if (options.check) process.exit(0);
+
+await rm(distDir, { recursive: true, force: true });
+await mkdir(path.join(distDir, 'lessons'), { recursive: true });
+for (const { name, body } of outputs) await writeFile(path.join(distDir, name), body);
 await writeFile(path.join(distDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`Wrote content/dist: manifest.json and ${manifestLessons.length} lesson file(s).`);
+console.log(`Wrote content/dist: manifest.json and ${outputs.length} lesson file(s).`);
