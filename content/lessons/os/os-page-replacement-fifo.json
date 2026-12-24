@@ -1,0 +1,62 @@
+{
+  "id": "os-page-replacement-fifo",
+  "schema": 1,
+  "version": 1,
+  "minEngine": 1,
+  "status": "draft",
+  "kind": "scripted",
+  "course": "os",
+  "title": "FIFO page replacement",
+  "summary": "When memory is full, FIFO removes the page that arrived first.",
+  "minutes": 4,
+  "prerequisites": [],
+  "scene": {
+    "actors": [
+      { "id": "refs", "type": "tape", "label": "Pages requested", "items": [7, 0, 1, 2, 0, 3, 0] },
+      { "id": "frames", "type": "memoryGrid", "label": "Memory (3 frames)", "slots": 3 }
+    ]
+  },
+  "steps": [
+    {
+      "say": "Memory has three empty frames. Pages are requested one at a time, from left to right.",
+      "set": { "refs": { "cursor": 0 }, "frames": { "cells": [null, null, null] } }
+    },
+    {
+      "say": "Page 7 is not in memory. That is a page fault, so it is loaded into a free frame.",
+      "set": { "frames": { "cells": [7, null, null], "flash": [0] } }
+    },
+    {
+      "say": "Pages 0 and 1 also fault, and fill the two remaining frames.",
+      "set": { "refs": { "cursor": 2 }, "frames": { "cells": [7, 0, 1], "flash": [1, 2] } }
+    },
+    {
+      "ask": {
+        "q": "Memory is full and page 2 arrives. Which page has to leave?",
+        "options": ["Page 7", "Page 0", "Page 1"],
+        "answer": 0,
+        "why": "Page 7 arrived first, and FIFO removes the oldest arrival."
+      }
+    },
+    {
+      "say": "Page 2 replaces page 7, the oldest arrival.",
+      "set": { "refs": { "cursor": 3 }, "frames": { "cells": [2, 0, 1], "flash": [0] } }
+    },
+    {
+      "say": "Page 0 is already in memory, so this is a hit. Nothing is loaded.",
+      "set": { "refs": { "cursor": 4 }, "frames": { "cells": [2, 0, 1], "flash": [] } }
+    },
+    {
+      "say": "Page 3 faults. Page 0 is now the oldest arrival, so it leaves, even though it was just used.",
+      "set": { "refs": { "cursor": 5 }, "frames": { "cells": [2, 3, 1], "flash": [1] } }
+    },
+    {
+      "say": "Page 0 is needed again and faults, replacing page 1. Seven requests, six faults.",
+      "set": { "refs": { "cursor": 6 }, "frames": { "cells": [2, 3, 0], "flash": [2] } }
+    }
+  ],
+  "mistake": "FIFO removes the page that arrived first, not the page that was used least recently.",
+  "recap": [
+    "A page fault happens when the requested page is not in memory.",
+    "FIFO evicts the oldest arrival, however recently it was used."
+  ]
+}
