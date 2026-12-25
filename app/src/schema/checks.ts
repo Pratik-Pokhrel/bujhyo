@@ -1,9 +1,11 @@
+import { checkScene } from './block-fields.ts';
 import { ENGINE_VERSION } from './lesson.ts';
 import type { Course, Lesson } from './lesson.ts';
 
 /**
- * Checks a schema alone cannot do, because they compare a lesson with its file
- * or with other lessons (plan, section 9). Pure function: no file access.
+ * Checks a schema alone cannot do: they compare a lesson with its file or with other
+ * lessons (plan, section 9), or work out what each step of a scripted lesson shows
+ * (block-fields.ts). Pure function: no file access.
  */
 
 export type LessonFile = {
@@ -127,6 +129,8 @@ export function checkLessonSet(files: LessonFile[], courses?: Course[]): CheckEr
           }
         }
       });
+
+      for (const problem of checkScene(lesson.scene.actors, lesson.steps)) add(problem);
     }
   }
 

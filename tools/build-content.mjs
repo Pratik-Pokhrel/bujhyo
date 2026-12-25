@@ -10,15 +10,18 @@
  *
  * Run it from app/ with `npm run build:content` or `npm run check:content`.
  * It imports the app's TypeScript code directly (Node 22.18+ strips the types), so
- * this build and the tests share one set of rules, which the app will also use once
- * it loads lessons (plan, Phase 2 and 4). The rules live in app/src/schema; this
- * file only reads, writes and prints.
+ * this build and the tests share one set of rules. The app will read lessons with the
+ * same lesson format (app/src/schema/lesson.ts) once it loads them (plan, Phase 2
+ * and 4), but only the content build is this strict. The rules live in
+ * app/src/schema, which takes the block sizes from app/src/blocks/layout.ts and the
+ * scene state from app/src/player/scene.ts; this file only reads, writes and prints.
  *
  * The build checks the lesson format, rejects misspelled (unknown) and duplicated
- * fields, and checks the lessons against each other and the course list. With
- * --history origin/main, a lesson version published on main can never get other
- * content. That check relies on main changing only through pull requests and never
- * being force-pushed, which the repository's protect-main ruleset enforces.
+ * fields, checks each block's fields and what every step shows, and checks the
+ * lessons against each other and the course list. With --history origin/main, a
+ * lesson version published on main can never get other content. That check relies
+ * on main changing only through pull requests and never being force-pushed, which
+ * the repository's protect-main ruleset enforces.
  *
  * Output (only lessons with status "published", each file as its author wrote it,
  * with the keys in a fixed order):

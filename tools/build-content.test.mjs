@@ -30,7 +30,7 @@ const lesson = (overrides = {}) => ({
   summary: 'A lesson used only by the tests.',
   minutes: 4,
   checkedAgainst: 'Course textbook, chapter 9, traced by hand',
-  scene: { actors: [{ id: 'frames', type: 'memoryGrid' }] },
+  scene: { actors: [{ id: 'frames', type: 'memoryGrid', slots: 3 }] },
   steps: [
     { say: 'One.' },
     { say: 'Two.' },
@@ -254,10 +254,10 @@ test('publishes exactly these bytes for a lesson', (t) => {
   const body = readFileSync(path.join(dist, 'lessons', 'os-sample.v1.json'), 'utf8');
   assert.equal(
     body,
-    '{"checkedAgainst":"Course textbook, chapter 9, traced by hand","course":"os","id":"os-sample","kind":"scripted","minEngine":1,"minutes":4,"mistake":"A common mistake.","recap":["One line of recap."],"scene":{"actors":[{"id":"frames","type":"memoryGrid"}]},"schema":1,"status":"published","steps":[{"say":"One."},{"say":"Two."},{"say":"Three."},{"ask":{"answer":0,"options":["7","0"],"q":"Which?","why":"First in."}},{"say":"Five."},{"say":"Six."}],"summary":"A lesson used only by the tests.","title":"Sample lesson","version":1}',
+    '{"checkedAgainst":"Course textbook, chapter 9, traced by hand","course":"os","id":"os-sample","kind":"scripted","minEngine":1,"minutes":4,"mistake":"A common mistake.","recap":["One line of recap."],"scene":{"actors":[{"id":"frames","slots":3,"type":"memoryGrid"}]},"schema":1,"status":"published","steps":[{"say":"One."},{"say":"Two."},{"say":"Three."},{"ask":{"answer":0,"options":["7","0"],"q":"Which?","why":"First in."}},{"say":"Five."},{"say":"Six."}],"summary":"A lesson used only by the tests.","title":"Sample lesson","version":1}',
   );
   const manifest = JSON.parse(readFileSync(path.join(dist, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.lessons[0].sha256, '48ba483e1eeba21949d4334851554f1e3b3cf2220b683f216179a4203d59b685');
+  assert.equal(manifest.lessons[0].sha256, 'bfdd5b1d485a149e58b3fa0368df11676c8118ae370d3f21ecb44cb567c52f69');
 });
 
 test('removes files left by an earlier build', (t) => {
