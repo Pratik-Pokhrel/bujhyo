@@ -19,6 +19,22 @@ export const EDGE = 2;
  */
 export const MAX_CELLS = 32;
 
+/** Width of one character as a share of the font size: an estimate, as nothing is measured. */
+export const CHARACTER_WIDTH = 0.6;
+/** Room left between a value and each side of its cell. */
+export const TEXT_PADDING = 4;
+/** A value is never drawn smaller than this; longer text overflows its cell (text.ts). */
+export const MIN_FONT_SIZE = 10;
+/**
+ * The most characters a value can have and still fit its cell at the smallest font: 6, by the
+ * estimated character width, so wide letters such as "WWWWWW" can still overflow. The content
+ * build rejects longer values (schema/block-fields.ts). A larger font size setting only makes
+ * cells bigger, so the default size is the tightest case.
+ */
+export const MAX_VALUE_LENGTH = Math.floor(
+  (CELL_SIZE - 2 * TEXT_PADDING) / (CHARACTER_WIDTH * MIN_FONT_SIZE),
+);
+
 export type CellLayout = {
   /** Side of one square cell, in density-independent pixels. */
   size: number;

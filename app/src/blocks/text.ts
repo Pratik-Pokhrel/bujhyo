@@ -1,6 +1,8 @@
 /** The text a block shows and says: labels, cell values and the font they are drawn in. */
 import { Platform } from 'react-native';
 
+import { CHARACTER_WIDTH, MIN_FONT_SIZE, TEXT_PADDING } from './layout';
+
 /**
  * On the web, SVG text otherwise falls back to the browser's default serif font. This is the
  * font stack react-native-web gives its Text (measured in the browser on the block's label).
@@ -21,12 +23,6 @@ export const cellText = (value: unknown): string =>
 
 /** A cell's value as a screen reader says it: an empty cell is read out as "empty". */
 export const spokenValue = (value: unknown): string => cellText(value).trim() || 'empty';
-
-/** Width of one character as a share of the font size: an estimate, as nothing is measured. */
-const CHARACTER_WIDTH = 0.6;
-/** Room left between the text and each side of its cell. */
-const TEXT_PADDING = 4;
-const MIN_FONT_SIZE = 10;
 
 /**
  * The font size for a value: `fontSize`, or smaller when the text would not fit inside the

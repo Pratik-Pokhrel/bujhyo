@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * The rules for a valid lesson file. Used by the tests and the content build
  * (tools/build-content.mjs) now, and by the app once it loads lessons (plan,
- * Phase 2 and 4), so a lesson is checked the same way everywhere.
+ * Phase 2 and 4), so the build and the app read the same lesson format; only the
+ * content build adds the stricter checks (checks.ts, block-fields.ts).
  *
  * Only add fields; never change what an existing field means. Old apps read new
  * lessons through `schema` and `minEngine` (plan, sections 9 and 22).
@@ -19,6 +20,8 @@ export const ENGINE_VERSION = 1;
 export const MIN_STEPS = 6;
 export const MAX_STEPS = 14;
 const MAX_CAPTION = 170;
+/** The longest label of a diagram part, in characters. */
+export const MAX_LABEL = 40;
 
 /** Text that is shown to the learner or kept as a record. It is checked, never trimmed. */
 const Text = (max?: number) => {
@@ -42,11 +45,14 @@ export const BLOCK_TYPES = [
 
 export const SIMULATORS = ['cpuScheduling', 'pageReplacement', 'diskScheduling'] as const;
 
-/** One diagram part. Block-specific fields are defined when each block is built. */
+/**
+ * One diagram part. Its other fields are its block's starting state: the content build
+ * checks them (block-fields.ts), and the app ignores what it cannot use.
+ */
 export const Actor = z.looseObject({
   id: Id,
   type: z.enum(BLOCK_TYPES),
-  label: Text(40).optional(),
+  label: Text(MAX_LABEL).optional(),
 });
 
 /** A predict question: the learner commits to an answer before seeing the result. */

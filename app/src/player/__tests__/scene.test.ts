@@ -36,8 +36,31 @@ describe('scene state at a step', () => {
     });
   });
 
-  test('a step without changes shows the same state as the step before', () => {
-    expect(sceneAt(actors, steps, 2)).toEqual(sceneAt(actors, steps, 1));
+  test('a step without changes shows the step before, without its highlight', () => {
+    const { flash: _flash, ...frames } = sceneAt(actors, steps, 1).frames;
+    expect(sceneAt(actors, steps, 2)).toEqual({ ...sceneAt(actors, steps, 1), frames });
+  });
+
+  test('a highlight (flash) lasts only for the step that sets it', () => {
+    expect(sceneAt(actors, steps, 1).frames.flash).toEqual([0]);
+    expect(sceneAt(actors, steps, 2).frames).not.toHaveProperty('flash');
+    expect(sceneAt(actors, steps, 3).frames.flash).toEqual([1, 2]);
+  });
+
+  test('a highlight written in the scene never shows', () => {
+    const lit: SceneActor[] = [{ id: 'frames', type: 'memoryGrid', slots: 3, flash: [0] }];
+    expect(sceneAt(lit, [], -1).frames).toEqual({ slots: 3 });
+    expect(sceneAt(lit, [{}], 0).frames).toEqual({ slots: 3 });
+  });
+
+  test('only a memory grid loses its highlight, whatever the type is called', () => {
+    const others: SceneActor[] = [
+      { id: 'refs', type: 'tape', items: [1], flash: [0] },
+      { id: 'odd', type: 'constructor', flash: [0] },
+    ];
+    const state = sceneAt(others, [{}], 0);
+    expect(state.refs.flash).toEqual([0]);
+    expect(state.odd.flash).toEqual([0]);
   });
 
   test('a field stays until a later step changes it', () => {

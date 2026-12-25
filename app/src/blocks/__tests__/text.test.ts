@@ -1,3 +1,10 @@
+import {
+  CELL_FONT_SIZE,
+  CELL_SIZE,
+  CHARACTER_WIDTH,
+  MAX_VALUE_LENGTH,
+  TEXT_PADDING,
+} from '../layout';
 import { cellFontSize, cellText, spokenValue } from '../text';
 
 describe('cell values', () => {
@@ -39,5 +46,16 @@ describe('cellFontSize', () => {
 
   test('never goes below 10', () => {
     expect(cellFontSize('a very long value indeed', 44, 18)).toBe(10);
+  });
+
+  test('fits a value of MAX_VALUE_LENGTH characters in a default cell, and not one more', () => {
+    // The content build rejects longer values. The fit goes by the estimated character width,
+    // so it is no guarantee: wide letters can still overflow their cell.
+    const width = (length: number) =>
+      CHARACTER_WIDTH * length * cellFontSize('8'.repeat(length), CELL_SIZE, CELL_FONT_SIZE);
+    const room = CELL_SIZE - 2 * TEXT_PADDING;
+    expect(MAX_VALUE_LENGTH).toBe(6);
+    expect(width(MAX_VALUE_LENGTH)).toBeLessThanOrEqual(room);
+    expect(width(MAX_VALUE_LENGTH + 1)).toBeGreaterThan(room);
   });
 });

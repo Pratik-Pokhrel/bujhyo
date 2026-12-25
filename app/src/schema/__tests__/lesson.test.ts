@@ -434,8 +434,18 @@ describe('lesson set checks', () => {
     expect(checkLessonSet([...files].reverse(), courses)).toEqual(expected);
   });
 
+  test('checks block fields and what every step shows', () => {
+    const steps: unknown[] = [...scripted().steps];
+    steps[1] = { say: 'Two.', set: { frames: { cells: [7, 0, 1, 2], flsh: [0] } } };
+    const errors = checkLessonSet([file(scripted({ steps }))], courses);
+    expect(errors.map((e) => e.message)).toEqual([
+      'unknown field "steps.1.set.frames.flsh" (check the spelling)',
+      'steps.1: "frames" has 4 cells but only 3 slots',
+    ]);
+  });
+
   test('rejects two actors with the same id', () => {
-    const actor = { id: 'frames', type: 'memoryGrid' };
+    const actor = { id: 'frames', type: 'memoryGrid', slots: 3 };
     const errors = checkLessonSet([file(scripted({ scene: { actors: [actor, actor] } }))], courses);
     expect(errors.map((e) => e.message)).toEqual(['two actors in the scene share an id']);
   });
