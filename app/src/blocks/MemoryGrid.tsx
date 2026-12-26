@@ -53,10 +53,10 @@ export function describeMemoryGrid(state: BlockProps['state']): string {
   return `${line} Just changed: slots ${changed.slice(0, -1).join(', ')} and ${changed.at(-1)}.`;
 }
 
-export function MemoryGrid({ state }: BlockProps) {
+export function MemoryGrid({ state, instant }: BlockProps) {
   const { label, values, flash } = readMemoryGrid(state);
   return (
-    <BlockFrame label={label} description={describeMemoryGrid(state)}>
+    <BlockFrame label={label} description={describeMemoryGrid(state)} instant={instant}>
       {(canvas) => <GridDrawing values={values} flash={flash} canvas={canvas} />}
     </BlockFrame>
   );

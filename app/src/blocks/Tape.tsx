@@ -40,10 +40,10 @@ export function describeTape(state: BlockProps['state']): string {
   return `${line} Current: ${spokenValue(items[cursor])}, item ${cursor + 1} of ${items.length}.`;
 }
 
-export function Tape({ state }: BlockProps) {
+export function Tape({ state, instant }: BlockProps) {
   const { label, items, cursor } = readTape(state);
   return (
-    <BlockFrame label={label} description={describeTape(state)}>
+    <BlockFrame label={label} description={describeTape(state)} instant={instant}>
       {(canvas) => <TapeDrawing items={items} cursor={cursor} canvas={canvas} />}
     </BlockFrame>
   );

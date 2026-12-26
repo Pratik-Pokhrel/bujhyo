@@ -35,6 +35,9 @@ npm run check:content -- --history origin/main  # also check published lessons k
 npx expo install --check                        # after changing packages: compare them with Expo SDK 58
 ```
 
+In development, the home screen links to a sample lesson, a copy of the FIFO draft, for
+trying the lesson screen. Published builds leave it out.
+
 ## Licence
 
 Code: [MIT](LICENSE).

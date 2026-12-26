@@ -9,6 +9,13 @@ export const colors = {
     cellBorder: '#8c959f',
     accent: '#0969da',
     accentFill: '#ddf4ff',
+    /** Screens: a card's background, the outline of cards and buttons, text on an accent fill. */
+    surface: '#f6f8fa',
+    outline: '#8c959f',
+    onAccent: '#ffffff',
+    /** A right and a wrong answer. Never colour alone: each also has a written label. */
+    right: '#1a7f37',
+    wrong: '#cf222e',
   },
   dark: {
     background: '#0f1115',
@@ -18,6 +25,11 @@ export const colors = {
     cellBorder: '#6e7681',
     accent: '#58a6ff',
     accentFill: '#0c2d6b',
+    surface: '#161b22',
+    outline: '#6e7681',
+    onAccent: '#0f1115',
+    right: '#3fb950',
+    wrong: '#f85149',
   },
 } as const;
 

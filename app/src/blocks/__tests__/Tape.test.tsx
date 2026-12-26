@@ -138,6 +138,18 @@ describe('Tape', () => {
     expect(moving).not.toHaveBeenCalledWith(expect.anything(), false);
   });
 
+  test('jumps the cursor instead of sliding when told to show the state at once', async () => {
+    const moving = jest.spyOn(motion, 'useMovingValue');
+    await renderTape(pages, 400);
+    moving.mockClear();
+
+    await screen.rerender(<Tape state={{ ...pages, cursor: 3 }} instant />);
+    const cell = screen.getByTestId('tape-cell-3');
+    expect(moving).toHaveBeenCalledWith(cell.props.x, true);
+    expect(moving).toHaveBeenCalledWith(cell.props.y, true);
+    expect(moving).not.toHaveBeenCalledWith(expect.anything(), false);
+  });
+
   test('draws the current item bold', async () => {
     await renderTape(pages);
     expect(screen.getByTestId('tape-value-2')).toHaveProp(

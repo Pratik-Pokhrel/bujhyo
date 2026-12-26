@@ -1,0 +1,222 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { blocks } from '@/blocks';
+import { useReduceMotion } from '@/blocks/motion';
+import { makePlayerReducer, startPlayer } from '@/player/player';
+import { sceneAt } from '@/player/scene';
+import { useTheme } from '@/theme/useTheme';
+import { Button } from '@/ui/Button';
+
+import type { ScriptedLesson } from './open';
+import { Question } from './Question';
+
+/**
+ * How long Replay shows the state before the current step, in milliseconds, before moving to
+ * the current step again: long enough to see where the step starts from.
+ */
+export const REPLAY_HOLD = 600;
+
+type LessonScreenProps = {
+  lesson: ScriptedLesson;
+  /** Done, at the end of the lesson. */
+  onDone: () => void;
+};
+
+/**
+ * The lesson screen (plan, figure 1): title, blocks, caption, question, progress and controls.
+ * The player (player/player.ts) decides which step shows. The state of the blocks at that step
+ * is computed from the lesson (player/scene.ts), and the blocks only animate towards it, so
+ * Back, Replay and reduced motion never depend on what is on screen.
+ */
+export function LessonScreen({ lesson, onDone }: LessonScreenProps) {
+  const theme = useTheme();
+  const { steps } = lesson;
+  const reducer = useMemo(() => makePlayerReducer(steps), [steps]);
+  const [player, dispatch] = useReducer(reducer, undefined, startPlayer);
+
+  // Replay jumps the blocks back to the state before this step, holds it, then lets them move
+  // to this step again. `settled` is the replay count whose hold has ended. Next and Back end a
+  // hold at once: it belongs to the step Replay was pressed on.
+  const [settled, setSettled] = useState(player.replays);
+  useEffect(() => {
+    if (player.replays === settled) return;
+    const timer = setTimeout(() => setSettled(player.replays), REPLAY_HOLD);
+    return () => clearTimeout(timer);
+  }, [player.replays, settled]);
+  const rewound = player.replays !== settled && !player.finished;
+
+  // After an answer, the verdict and reason may sit below the screen: once they are laid out,
+  // scroll to them. A new step, and a replay, start from the top, where the diagram is.
+  const scroll = useRef<ScrollViewInstance>(null);
+  const showReason = useRef(false);
+  const reduceMotion = useReduceMotion();
+
+  // Before the first step, the scene shows its starting state (sceneAt with -1).
+  const shownStep = rewound ? player.step - 1 : player.step;
+  const scene = useMemo(
+    () => sceneAt(lesson.scene.actors, steps, shownStep),
+    [lesson.scene.actors, steps, shownStep],
+  );
+
+  const step = steps[player.step];
+  const { ask } = step;
+  const chosen: number | undefined = player.answers[player.step];
+  const waiting = ask !== undefined && chosen === undefined;
+  const lastStep = player.step === steps.length - 1;
+
+  const toTop = () => {
+    showReason.current = false;
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const move = (type: 'next' | 'back') => {
+    setSettled(player.replays);
+    toTop();
+    dispatch({ type });
+  };
+  const replay = () => {
+    toTop();
+    dispatch({ type: 'replay' });
+  };
+  const answer = (option: number) => {
+    showReason.current = true;
+    dispatch({ type: 'answer', option });
+  };
+  const revealReason = () => {
+    if (!showReason.current) return;
+    showReason.current = false;
+    scroll.current?.scrollToEnd({ animated: !reduceMotion });
+  };
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
+      <ScrollView
+        ref={scroll}
+        testID="lesson-scroll"
+        style={styles.screen}
+        contentContainerStyle={styles.scroll}
+        onContentSizeChange={revealReason}
+      >
+        <View style={[styles.column, styles.content]}>
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
+            {lesson.title}
+          </Text>
+          <View style={styles.blocks}>
+            {lesson.scene.actors.map((actor) => {
+              // openLesson lets through only lessons whose blocks are all built.
+              const Block = blocks[actor.type];
+              return Block === undefined ? null : (
+                <Block key={actor.id} state={scene[actor.id]} instant={rewound} />
+              );
+            })}
+          </View>
+          {/*
+            The only live region: it stays on screen, so a screen reader hears what changes in it.
+            Without collapsable={false}, Android could flatten the view and its live region away.
+          */}
+          <View
+            testID="announcements"
+            accessibilityLiveRegion="polite"
+            collapsable={false}
+            style={styles.words}
+          >
+            {player.finished ? (
+              <LessonEnd lesson={lesson} />
+            ) : (
+              <>
+                {step.say === undefined ? null : (
+                  <Text style={[styles.caption, { color: theme.text }]}>{step.say}</Text>
+                )}
+                {ask === undefined ? null : (
+                  <Question ask={ask} chosen={chosen} onAnswer={answer} />
+                )}
+              </>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+      <View style={[styles.bar, { borderTopColor: theme.outline }]}>
+        <View style={[styles.column, styles.barContent]}>
+          <Text style={[styles.progress, { color: theme.textSecondary }]}>
+            {player.finished ? 'Lesson complete' : `Step ${player.step + 1} of ${steps.length}`}
+          </Text>
+          <View style={styles.controls}>
+            <Button
+              label="Back"
+              disabled={player.step === 0 && !player.finished}
+              onPress={() => move('back')}
+            />
+            {player.finished ? (
+              <View style={styles.main}>
+                <Button label="Done" primary onPress={onDone} />
+              </View>
+            ) : (
+              <>
+                <Button label="Replay" onPress={replay} />
+                <View style={styles.main}>
+                  <Button
+                    label={lastStep ? 'Finish' : 'Next'}
+                    primary
+                    disabled={waiting}
+                    hint={waiting ? 'Answer the question first.' : undefined}
+                    onPress={() => move('next')}
+                  />
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+/** The end of a lesson: the common mistake and the recap (plan, section 2). */
+function LessonEnd({ lesson }: { lesson: ScriptedLesson }) {
+  const theme = useTheme();
+  const card = [styles.card, { backgroundColor: theme.surface, borderColor: theme.outline }];
+
+  return (
+    <View style={styles.end}>
+      <View style={card}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
+          Common mistake
+        </Text>
+        <Text style={[styles.body, { color: theme.text }]}>{lesson.mistake}</Text>
+      </View>
+      <View style={card}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
+          Recap
+        </Text>
+        {lesson.recap.map((line, index) => (
+          <Text key={index} style={[styles.body, { color: theme.text }]}>
+            {line}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  scroll: { flexGrow: 1 },
+  /** One column, never wider than a phone held upright, centred on a wide screen. */
+  column: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  content: { padding: 16, gap: 16 },
+  title: { fontSize: 24, fontWeight: '700' },
+  blocks: { gap: 16 },
+  words: { gap: 16 },
+  caption: { fontSize: 18 },
+  end: { gap: 12 },
+  card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 6 },
+  heading: { fontSize: 17, fontWeight: '700' },
+  body: { fontSize: 17 },
+  bar: { borderTopWidth: 1 },
+  barContent: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
+  progress: { fontSize: 15 },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  /** Next or Done takes the rest of the row. */
+  main: { flexGrow: 1 },
+});
