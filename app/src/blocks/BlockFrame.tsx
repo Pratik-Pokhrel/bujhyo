@@ -1,11 +1,15 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { colors, type Theme } from '@/theme/colors';
+import type { Theme } from '@/theme/colors';
+import { useTheme } from '@/theme/useTheme';
 
 import { useReduceMotion } from './motion';
 
-/** What a block draws into: its width, the phone's settings and the colours to use. */
+/**
+ * What a block draws into: its width, the phone's settings and the colours to use.
+ * `reduceMotion` is true when the block must jump to its new state instead of moving there.
+ */
 export type Canvas = { width: number; fontScale: number; reduceMotion: boolean; theme: Theme };
 
 type BlockFrameProps = {
@@ -13,6 +17,8 @@ type BlockFrameProps = {
   label?: string;
   /** The one line a screen reader says instead of the drawing (plan, section 17). */
   description: string;
+  /** Jump to this state even when the phone allows motion (BlockProps.instant). */
+  instant?: boolean;
   /** Draws the block. Called only once the width is known, so nothing moves after it first appears. */
   children: (canvas: Canvas) => ReactNode;
 };
@@ -21,10 +27,10 @@ type BlockFrameProps = {
  * What every block shares. To a screen reader the block is one image with a
  * one-line description; colours follow the phone's light or dark setting.
  */
-export function BlockFrame({ label, description, children }: BlockFrameProps) {
-  const theme = colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
+export function BlockFrame({ label, description, instant = false, children }: BlockFrameProps) {
+  const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  const reduceMotion = useReduceMotion();
+  const reduceMotion = useReduceMotion() || instant;
   const [width, setWidth] = useState<number>();
 
   return (

@@ -133,6 +133,21 @@ describe('MemoryGrid', () => {
     ]);
   });
 
+  test('shows the highlight at once when told to show the state at once', async () => {
+    const moving = jest.spyOn(motion, 'useMovingValue');
+    await renderGrid(frames);
+    moving.mockClear();
+
+    await screen.rerender(
+      <MemoryGrid state={{ ...frames, cells: [7, 0, null], flash: [1] }} instant />,
+    );
+    expect(moving.mock.calls.slice(-3)).toEqual([
+      [0, true],
+      [1, true],
+      [0, true],
+    ]);
+  });
+
   test('uses the dark colours when the phone is in dark mode', async () => {
     colorScheme.mockReturnValue('dark');
     await renderGrid(frames);
