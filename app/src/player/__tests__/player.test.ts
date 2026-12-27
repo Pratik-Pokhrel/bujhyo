@@ -16,6 +16,13 @@ describe('the lesson player', () => {
     expect(startPlayer()).toEqual({ step: 0, answers: {}, finished: false, replays: 0 });
   });
 
+  test('can start partway, with nothing answered, and a question there still blocks Next', () => {
+    const atQuestion = startPlayer(2);
+    expect(atQuestion).toEqual({ step: 2, answers: {}, finished: false, replays: 0 });
+    expect(reduce(atQuestion, next)).toBe(atQuestion);
+    expect(reduce(atQuestion, back).step).toBe(1);
+  });
+
   test('Next moves forward one step and Back moves back one', () => {
     expect(run(next).step).toBe(1);
     expect(run(next, next, back).step).toBe(1);

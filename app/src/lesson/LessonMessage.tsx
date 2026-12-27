@@ -10,10 +10,21 @@ type LessonMessageProps = {
   /** What is wrong with the lesson file, shown to the author in development. */
   problems?: readonly string[];
   onLeave: () => void;
+  /** Loads the lesson again. Preview mode offers it, so the author can fix the file and retry. */
+  onReload?: () => void;
 };
 
-/** Shown instead of a lesson that cannot be played: missing, too new or broken. */
-export function LessonMessage({ title, detail, problems = [], onLeave }: LessonMessageProps) {
+/**
+ * Shown where a lesson would play when there is none to show: it is missing, too new or broken,
+ * or, in preview mode, still loading or out of reach because the preview server does not answer.
+ */
+export function LessonMessage({
+  title,
+  detail,
+  problems = [],
+  onLeave,
+  onReload,
+}: LessonMessageProps) {
   const theme = useTheme();
 
   return (
@@ -28,6 +39,7 @@ export function LessonMessage({ title, detail, problems = [], onLeave }: LessonM
             {problem}
           </Text>
         ))}
+        {onReload === undefined ? null : <Button label="Reload" primary onPress={onReload} />}
         <Button label="Back" onPress={onLeave} />
       </ScrollView>
     </SafeAreaView>

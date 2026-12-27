@@ -31,8 +31,12 @@ export type PlayerAction =
   | { type: 'replay' }
   | { type: 'answer'; option: number };
 
-export function startPlayer(): PlayerState {
-  return { step: 0, answers: {}, finished: false, replays: 0 };
+/**
+ * The player at the first step, or at `step` when a lesson opens partway: preview mode opens a
+ * lesson again at the same step after its file changed. No question is answered yet.
+ */
+export function startPlayer(step = 0): PlayerState {
+  return { step, answers: {}, finished: false, replays: 0 };
 }
 
 export function makePlayerReducer(steps: readonly PlayerStep[]) {

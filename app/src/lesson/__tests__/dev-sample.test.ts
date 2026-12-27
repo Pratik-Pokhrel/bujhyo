@@ -2,8 +2,9 @@ import { checkLessonSet, findUnknownKeys } from '@/schema/checks';
 import { Lesson } from '@/schema/lesson';
 
 import sample from '../dev-sample.json';
-import { DEV_SAMPLE_ID, findLesson } from '../source';
 
+// The tests of the lesson screen and of preview mode play this copy of the FIFO lesson, so that
+// editing the real lesson never changes them.
 describe('the sample lesson', () => {
   test('passes the lesson rules and every check of the content build', () => {
     const lesson = Lesson.parse(sample);
@@ -13,11 +14,5 @@ describe('the sample lesson', () => {
 
   test('is never published', () => {
     expect(sample.status).toBe('draft');
-  });
-
-  test('is found by its id in development, and nothing else is', () => {
-    expect(sample.id).toBe(DEV_SAMPLE_ID);
-    expect(findLesson(DEV_SAMPLE_ID)).toEqual(sample);
-    expect(findLesson('os-page-replacement-fifo')).toBeUndefined();
   });
 });

@@ -253,6 +253,61 @@ describe('the lesson screen', () => {
     expect(diagram('Memory (3 frames): 7, 0, 1. Just changed: slots 2 and 3.')).toBeOnTheScreen();
   });
 
+  test('can open partway, and then plays that step as Replay does', async () => {
+    jest.useFakeTimers();
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} resumeAt={2} />);
+    expect(screen.getByText('Step 3 of 8')).toBeOnTheScreen();
+    expect(screen.getByText(sample.steps[2].say as string)).toBeOnTheScreen();
+    expect(button('Back')).toBeEnabled();
+    // First the state before the step, then the step itself.
+    expect(diagram('Memory (3 frames): 7, empty, empty. Just changed: slot 1.')).toBeOnTheScreen();
+
+    await act(async () => {
+      jest.advanceTimersByTime(REPLAY_HOLD);
+    });
+    expect(diagram('Memory (3 frames): 7, 0, 1. Just changed: slots 2 and 3.')).toBeOnTheScreen();
+  });
+
+  test('opening at a step past the end opens the last step', async () => {
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} resumeAt={99} />);
+    expect(screen.getByText('Step 8 of 8')).toBeOnTheScreen();
+    expect(button('Finish')).toBeEnabled();
+  });
+
+  test('opening at a question leaves it unanswered, so it still blocks Next', async () => {
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} resumeAt={3} />);
+    expect(screen.getByText(ask.q)).toBeOnTheScreen();
+    expect(button('Next')).toBeDisabled();
+  });
+
+  test('tells the caller about Replay, with the current step', async () => {
+    const onReplay = jest.fn();
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} onReplay={onReplay} />);
+    await pressTimes('Next', 2);
+    await press('Replay');
+    expect(onReplay).toHaveBeenCalledTimes(1);
+    expect(onReplay).toHaveBeenCalledWith(2);
+  });
+
+  test('tells the caller when the learner moves on or answers, not on Replay or Done', async () => {
+    const onMove = jest.fn();
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} onMove={onMove} />);
+    const movesAfter = async (name: string) => {
+      onMove.mockClear();
+      await press(name);
+      return onMove.mock.calls.length;
+    };
+
+    expect(await movesAfter('Next')).toBe(1);
+    expect(await movesAfter('Back')).toBe(1);
+    await pressTimes('Next', 3);
+    expect(await movesAfter('Replay')).toBe(0);
+    expect(await movesAfter('Page 7')).toBe(1);
+    await pressTimes('Next', 4);
+    await press('Finish');
+    expect(await movesAfter('Done')).toBe(0);
+  });
+
   test('brings the reason into view after an answer', async () => {
     await renderLesson();
     await pressTimes('Next', 3);
