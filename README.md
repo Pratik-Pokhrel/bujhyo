@@ -26,17 +26,23 @@ Needs Node.js 22.18+, 24.3+ or 26+ (an LTS release; developed on 26 LTS) and the
 cd app
 npm ci
 npx expo start                                  # scan the QR code with Expo Go; press w for the web version
+npm run preview                                 # preview mode, in a second terminal (see below)
 npm test                                        # unit tests
 npm run typecheck                               # TypeScript check
 npm run check:content                           # check every lesson file
-npm run test:tools                              # tests for the content build script
+npm run test:tools                              # tests for the content build and preview server scripts
 npm run build:content                           # check the lessons and write content/dist
 npm run check:content -- --history origin/main  # also check published lessons kept their content
 npx expo install --check                        # after changing packages: compare them with Expo SDK 58
 ```
 
-In development, the home screen links to a sample lesson, a copy of the FIFO draft, for
-trying the lesson screen. Published builds leave it out.
+**Preview mode.** `npm run preview` serves the lesson files in `content/lessons` on port 8090.
+In development, the home screen lists them, and Replay in a lesson loads its file again, so a
+saved change shows when you press Replay. The end screen has no Replay: press Back there, then
+Replay. A phone must be on the same network as the computer, and the server should only run on a
+network you trust. Add `-- --host 127.0.0.1` to keep the server to this computer, or
+`-- --root <dir>` to serve the `content/lessons` folder of another copy of the repository.
+Published builds contain no preview code.
 
 ## Licence
 

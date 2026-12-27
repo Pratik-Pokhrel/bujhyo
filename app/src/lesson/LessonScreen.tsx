@@ -22,6 +22,19 @@ type LessonScreenProps = {
   lesson: ScriptedLesson;
   /** Done, at the end of the lesson. */
   onDone: () => void;
+  /**
+   * Opens the lesson at this step, counted from 0, and plays the step as Replay does. Preview
+   * mode uses it to show a lesson again after its file changed. A step past the end means the
+   * last step.
+   */
+  resumeAt?: number;
+  /** Called on Replay with the current step: preview mode then loads the lesson file again. */
+  onReplay?: (step: number) => void;
+  /**
+   * Called when the learner presses Next or Back or chooses an answer: preview mode then drops
+   * a Replay load that has not been answered yet.
+   */
+  onMove?: () => void;
 };
 
 /**
@@ -30,16 +43,21 @@ type LessonScreenProps = {
  * is computed from the lesson (player/scene.ts), and the blocks only animate towards it, so
  * Back, Replay and reduced motion never depend on what is on screen.
  */
-export function LessonScreen({ lesson, onDone }: LessonScreenProps) {
+export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: LessonScreenProps) {
   const theme = useTheme();
   const { steps } = lesson;
   const reducer = useMemo(() => makePlayerReducer(steps), [steps]);
-  const [player, dispatch] = useReducer(reducer, undefined, startPlayer);
+  const [player, dispatch] = useReducer(reducer, resumeAt, (step?: number) =>
+    startPlayer(step === undefined ? 0 : Math.max(0, Math.min(step, steps.length - 1))),
+  );
 
   // Replay jumps the blocks back to the state before this step, holds it, then lets them move
   // to this step again. `settled` is the replay count whose hold has ended. Next and Back end a
-  // hold at once: it belongs to the step Replay was pressed on.
-  const [settled, setSettled] = useState(player.replays);
+  // hold at once: it belongs to the step Replay was pressed on. A lesson opened partway starts
+  // in a hold of its own, so that the step plays.
+  const [settled, setSettled] = useState(
+    resumeAt === undefined ? player.replays : player.replays - 1,
+  );
   useEffect(() => {
     if (player.replays === settled) return;
     const timer = setTimeout(() => setSettled(player.replays), REPLAY_HOLD);
@@ -74,14 +92,17 @@ export function LessonScreen({ lesson, onDone }: LessonScreenProps) {
     setSettled(player.replays);
     toTop();
     dispatch({ type });
+    onMove?.();
   };
   const replay = () => {
     toTop();
     dispatch({ type: 'replay' });
+    onReplay?.(player.step);
   };
   const answer = (option: number) => {
     showReason.current = true;
     dispatch({ type: 'answer', option });
+    onMove?.();
   };
   const revealReason = () => {
     if (!showReason.current) return;

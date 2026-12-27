@@ -9,9 +9,10 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "test:tools": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.test.mjs",
+    "test:tools": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.test.mjs ../tools/preview-server.test.mjs",
     "check:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs --check",
-    "build:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs"
+    "build:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs",
+    "preview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/preview-server.mjs"
   },
   "jest": {
     "preset": "jest-expo",
