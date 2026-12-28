@@ -107,9 +107,9 @@ describe('block fields where the lesson writes them', () => {
   });
 
   test('rejects a block that is not built yet, once, on its actor', () => {
-    const timeline = { id: 'chart', type: 'timeline', bars: [] };
-    expect(checkScene([timeline], steps({ chart: { bars: [1] } }))).toEqual([
-      'scene.actors.0: block "timeline" is not built yet',
+    const table = { id: 'chart', type: 'table', rows: [] };
+    expect(checkScene([table], steps({ chart: { rows: [1] } }))).toEqual([
+      'scene.actors.0: block "table" is not built yet',
     ]);
   });
 
@@ -283,5 +283,182 @@ describe('what every step shows', () => {
       { id: 'frames', type: 'memoryGrid' },
     ];
     expect(checkScene(bare, changes)).toEqual([]);
+  });
+});
+
+describe('a timeline', () => {
+  const chart = (fields: Record<string, unknown> = {}): SceneActor => ({
+    id: 'cpu',
+    type: 'timeline',
+    label: 'CPU over time',
+    axis: [0, 17],
+    lanes: ['CPU'],
+    ...fields,
+  });
+  const bar = (start: number, end: number, text: string, extra: Record<string, unknown> = {}) => ({
+    lane: 'CPU',
+    start,
+    end,
+    text,
+    ...extra,
+  });
+
+  test('accepts a chart that grows one bar per step, with markers, styles and a footnote', () => {
+    const changes = steps(
+      { cpu: { bars: [bar(0, 6, 'P1')], flash: [0], footnote: 'Ties: the lower number first.' } },
+      { cpu: { bars: [bar(0, 6, 'P1'), bar(6, 9, 'P2', { style: 'strong' })], flash: [1], marker: [9] } },
+      { cpu: { hl: [0, 1] } },
+    );
+    expect(checkScene([chart({ bars: [] })], changes)).toEqual([]);
+  });
+
+  test('accepts an axis of numbered columns with one-column bars', () => {
+    const pipeline = chart({
+      axis: [1, 9],
+      slots: true,
+      lanes: ['I1', 'I2'],
+      bars: [
+        { lane: 'I1', start: 1, end: 1, text: 'IF' },
+        { lane: 'I2', start: 3, end: 4, text: 'stall', style: 'dashed' },
+      ],
+    });
+    expect(checkScene([pipeline], steps({}))).toEqual([]);
+  });
+
+  test('checks every field where the lesson writes it', () => {
+    const changes = steps({
+      cpu: {
+        axis: [5, 5],
+        slots: 'yes',
+        lanes: ['CPU', 'CPU', ' ', 'a much too long lane'],
+        marker: [1, 2, 3, 4],
+        footnote: 'two\nlines',
+        flash: [0, 0],
+        hl: [-1],
+      },
+    });
+    expect(checkScene([chart()], changes)).toEqual([
+      'steps.0.set.cpu.axis: must be [first, last], two numbers with the first smaller',
+      'steps.0.set.cpu.slots: must be true or false',
+      'steps.0.set.cpu.lanes.2: must be text of at most 12 characters, not blank',
+      'steps.0.set.cpu.lanes.3: must be text of at most 12 characters, not blank',
+      'steps.0.set.cpu.lanes: two lanes share a name',
+      'steps.0.set.cpu.marker: must be a list of at most 3 numbers on the axis',
+      'steps.0.set.cpu.footnote: must not contain line breaks, tabs or other control characters',
+      'steps.0.set.cpu.flash: must be a list of different bar indexes, counted from 0',
+      'steps.0.set.cpu.hl: must be a list of different bar indexes, counted from 0',
+    ]);
+  });
+
+  test('checks each bar where the lesson writes it', () => {
+    const bars = [
+      { lane: '', start: '0', end: 6, text: '', colour: 'red' },
+      { lane: 'CPU', start: 0, end: 6, text: 'x'.repeat(17), style: 'bright' },
+      'P1',
+    ];
+    expect(checkScene([chart({ bars })], steps({}))).toEqual([
+      'unknown field "scene.actors.0.bars.0.colour" (check the spelling)',
+      'scene.actors.0.bars.0.lane: must be the name of one of the lanes',
+      'scene.actors.0.bars.0.start: must be a number',
+      'scene.actors.0.bars.0.text: must be text of at most 16 characters, not blank',
+      'scene.actors.0.bars.1.text: must be text of at most 16 characters, not blank',
+      'scene.actors.0.bars.1.style: must be one of "dashed", "faint", "strong"',
+      'scene.actors.0.bars.2: must be an object with lane, start, end and text',
+    ]);
+  });
+
+  test('rejects a highlight written in the scene, since it would never show', () => {
+    expect(checkScene([chart({ flash: [0], hl: [0] })], steps({}))).toEqual([
+      'scene.actors.0.flash: "flash" lasts for one step only, so set it in that step',
+      'scene.actors.0.hl: "hl" lasts for one step only, so set it in that step',
+    ]);
+  });
+
+  test('rejects a chart without an axis or lanes', () => {
+    const { axis: _axis, lanes: _lanes, ...bare } = chart();
+    expect(checkScene([bare as SceneActor], steps({}))).toEqual([
+      'steps.0: "cpu" is a timeline without "axis"',
+      'steps.0: "cpu" is a timeline without "lanes"',
+    ]);
+  });
+
+  test('rejects bars in a lane that does not exist, or outside the axis', () => {
+    const bars = [bar(0, 6, 'P1', { lane: 'GPU' }), bar(10, 20, 'P2'), bar(9, 9, 'P3')];
+    expect(checkScene([chart({ bars })], steps({}))).toEqual([
+      'steps.0: "cpu" bar 0 is in lane "GPU", which is not one of the lanes',
+      'steps.0: "cpu" bar 1 runs outside the axis (0 to 17)',
+      'steps.0: "cpu" bar 2 must end after it starts',
+    ]);
+  });
+
+  test('rejects an axis of columns that is not whole or too long, and markers off the axis', () => {
+    expect(checkScene([chart({ slots: true, axis: [0, 40] })], steps({}))).toEqual([
+      'steps.0: "cpu" has an axis that counts more than 32 columns when "slots" is true',
+    ]);
+    expect(checkScene([chart({ marker: [-1, 4, 18] })], steps({}))).toEqual([
+      'steps.0: "cpu" marker -1, 18 is outside the axis (0 to 17)',
+    ]);
+  });
+
+  test('rejects bar texts that would run into each other on a small phone', () => {
+    const bars = [bar(9, 10, 'P3, done'), bar(10, 11, 'P4, done')];
+    expect(checkScene([chart({ bars })], steps({}))).toEqual([
+      'steps.0: "cpu" the texts of bars 0 and 1 run into each other on a 320 px wide phone; shorten them or make the bars wider',
+    ]);
+  });
+
+  test('rejects bar texts that run into each other only at twice the font size', () => {
+    const bars = [bar(5, 6, 'done 1'), bar(8, 9, 'done 2')];
+    expect(checkScene([chart({ bars })], steps({}))).toEqual([
+      'steps.0: "cpu" the texts of bars 0 and 1 run into each other on a 320 px wide phone at twice the font size; shorten them or make the bars wider',
+    ]);
+  });
+
+  test('rejects bars that overlap in a lane', () => {
+    const bars = [bar(0, 6, 'P1'), bar(6, 9, 'P2'), bar(8, 12, 'P3')];
+    expect(checkScene([chart({ bars })], steps({}))).toEqual([
+      'steps.0: "cpu" bars 1 and 2 overlap in lane "CPU"',
+    ]);
+    const columns = chart({ axis: [1, 6], slots: true, lanes: ['I1', 'I2'] });
+    const column = (lane: string, start: number, end: number) => ({ lane, start, end, text: 'IF' });
+    expect(
+      checkScene([columns], steps({ cpu: { bars: [column('I1', 1, 3), column('I2', 3, 4)] } })),
+    ).toEqual([]);
+    expect(
+      checkScene([columns], steps({ cpu: { bars: [column('I2', 1, 3), column('I2', 3, 4)] } })),
+    ).toEqual(['steps.0: "cpu" bars 0 and 1 overlap in lane "I2"']);
+  });
+
+  test('rejects a marker between columns when the axis counts slots', () => {
+    const columns = chart({ axis: [1, 6], slots: true, marker: [2, 2.5] });
+    expect(checkScene([columns], steps({}))).toEqual([
+      'steps.0: "cpu" marker 2.5 must be a whole number when "slots" is true',
+    ]);
+    expect(checkScene([chart({ marker: [2.5] })], steps({}))).toEqual([]);
+  });
+
+  test('rejects two markers at the same value', () => {
+    expect(checkScene([chart({ marker: [3, 3] })], steps({}))).toEqual([
+      'scene.actors.0.marker: two markers share a value',
+    ]);
+  });
+
+  test('accepts a footnote of 100 characters and rejects 101', () => {
+    expect(checkScene([chart({ footnote: 'x'.repeat(100) })], steps({}))).toEqual([]);
+    expect(checkScene([chart({ footnote: 'x'.repeat(101) })], steps({}))).toEqual([
+      'scene.actors.0.footnote: must be text of at most 100 characters, not blank',
+    ]);
+  });
+
+  test('rejects highlights past the last bar, and a bar both changed and pointed at', () => {
+    const changes = steps(
+      { cpu: { bars: [bar(0, 6, 'P1')], flash: [1], hl: [3] } },
+      { cpu: { flash: [0], hl: [0] } },
+    );
+    expect(checkScene([chart()], changes)).toEqual([
+      'steps.0: "cpu" flash 1 points past the last bar (the timeline has 1 bar, counted from 0)',
+      'steps.0: "cpu" hl 3 points past the last bar (the timeline has 1 bar, counted from 0)',
+      'steps.1: "cpu" bar 0 is in both "flash" and "hl"; a changed bar needs only "flash"',
+    ]);
   });
 });

@@ -1,4 +1,18 @@
 import { MAX_CELLS, MAX_VALUE_LENGTH } from '../blocks/layout.ts';
+import {
+  axisProblem,
+  BAR_STYLES,
+  layoutTimeline,
+  MAX_BAR_TEXT,
+  MAX_BARS,
+  MAX_FOOTNOTE,
+  MAX_LANE_NAME,
+  MAX_LANES,
+  MAX_MARKERS,
+  readTimeline,
+  REFERENCE_WIDTH,
+  spanProblem,
+} from '../blocks/timelineLayout.ts';
 import { sceneAt, STEP_ONLY_FIELDS } from '../player/scene.ts';
 import type { ActorState, SceneActor, SceneStep } from '../player/scene.ts';
 import { MAX_LABEL } from './lesson.ts';
@@ -23,6 +37,8 @@ type FieldCheck = (path: string, value: unknown) => string[];
 type LastingProblem = { problem: string; fields: readonly string[] };
 
 type BlockRules = {
+  /** The lesson engine that first drew this block: a lesson using it needs this `minEngine`. */
+  engine: number;
   /** The fields the block reads, besides `label`. */
   fields: Readonly<Record<string, FieldCheck>>;
   /**
@@ -38,6 +54,9 @@ const isWhole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value);
 
 const isIndex = (value: unknown): value is number => isWhole(value) && value >= 0;
+
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -80,8 +99,147 @@ const label: FieldCheck = (path, value) =>
     ? []
     : [`${path}: must be text of at most ${MAX_LABEL} characters, not blank`];
 
+/** Text of at most `max` characters on one line, not blank. */
+const lineOfText =
+  (max: number): FieldCheck =>
+  (path, value) => {
+    if (typeof value !== 'string' || value.trim() === '' || value.length > max) {
+      return [`${path}: must be text of at most ${max} characters, not blank`];
+    }
+    if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) {
+      return [`${path}: must not contain line breaks, tabs or other control characters`];
+    }
+    return [];
+  };
+
+/** A list of different indexes, counted from 0, of the things named by `noun`. */
+const indexList =
+  (noun: string): FieldCheck =>
+  (path, value) =>
+    Array.isArray(value) &&
+    value.every((index) => isIndex(index)) &&
+    new Set(value).size === value.length
+      ? []
+      : [`${path}: must be a list of different ${noun} indexes, counted from 0`];
+
+const BAR_FIELDS = ['lane', 'start', 'end', 'text', 'style'];
+
+const bars: FieldCheck = (path, value) => {
+  if (!Array.isArray(value) || value.length > MAX_BARS) {
+    return [`${path}: must be a list of at most ${MAX_BARS} bars`];
+  }
+  return value.flatMap((bar, index) => {
+    const at = `${path}.${index}`;
+    if (!isPlainObject(bar)) return [`${at}: must be an object with lane, start, end and text`];
+    const problems = Object.keys(bar)
+      .filter((field) => !BAR_FIELDS.includes(field))
+      .map((field) => `unknown field "${at}.${field}" (check the spelling)`);
+    if (typeof bar.lane !== 'string' || bar.lane.trim() === '') {
+      problems.push(`${at}.lane: must be the name of one of the lanes`);
+    }
+    for (const field of ['start', 'end']) {
+      if (!isNumber(bar[field])) problems.push(`${at}.${field}: must be a number`);
+    }
+    problems.push(...lineOfText(MAX_BAR_TEXT)(`${at}.text`, bar.text));
+    if (bar.style !== undefined && !(BAR_STYLES as readonly unknown[]).includes(bar.style)) {
+      problems.push(`${at}.style: must be one of ${BAR_STYLES.map((style) => `"${style}"`).join(', ')}`);
+    }
+    return problems;
+  });
+};
+
+/** Problems in what a timeline shows at a step (timelineLayout.ts says what each field means). */
+function timelineState(state: ActorState): LastingProblem[] {
+  const problems: LastingProblem[] = [];
+  const { axis, lanes, marker } = state;
+  const slots = state.slots === true;
+  if (axis === undefined) problems.push({ problem: 'is a timeline without "axis"', fields: ['axis'] });
+  if (lanes === undefined) {
+    problems.push({ problem: 'is a timeline without "lanes"', fields: ['lanes'] });
+  }
+  // A malformed axis is reported where it is written; only what "slots" adds is reported here.
+  const axisWritten = axisProblem(axis, false) === undefined;
+  const axisWithSlots = axisWritten ? axisProblem(axis, slots) : undefined;
+  if (axisWithSlots !== undefined) {
+    problems.push({ problem: `has an axis that ${axisWithSlots}`, fields: ['axis', 'slots'] });
+  }
+  if (!axisWritten || axisWithSlots !== undefined) return problems;
+  const [first, last] = axis as [number, number];
+  const laneNames = Array.isArray(lanes) ? lanes : [];
+
+  const placed: { index: number; lane: string; start: number; end: number }[] = [];
+  (Array.isArray(state.bars) ? state.bars : []).forEach((bar, index) => {
+    if (!isPlainObject(bar)) return;
+    if (typeof bar.lane === 'string' && bar.lane.trim() !== '' && !laneNames.includes(bar.lane)) {
+      problems.push({
+        problem: `bar ${index} is in lane "${bar.lane}", which is not one of the lanes`,
+        fields: ['bars', 'lanes'],
+      });
+    }
+    if (isNumber(bar.start) && isNumber(bar.end)) {
+      const span = spanProblem(bar.start, bar.end, first, last, slots);
+      if (span !== undefined) {
+        problems.push({ problem: `bar ${index} ${span}`, fields: ['bars', 'axis', 'slots'] });
+      } else if (typeof bar.lane === 'string' && laneNames.includes(bar.lane)) {
+        placed.push({ index, lane: bar.lane, start: bar.start, end: bar.end });
+      }
+    }
+  });
+
+  // Two bars over one another in a lane would draw one text over the other.
+  placed.forEach((a, i) => {
+    for (const b of placed.slice(i + 1)) {
+      // With "slots" a bar fills its end column too.
+      const overlap = slots
+        ? a.start <= b.end && b.start <= a.end
+        : a.start < b.end && b.start < a.end;
+      if (a.lane === b.lane && overlap) {
+        problems.push({
+          problem: `bars ${a.index} and ${b.index} overlap in lane "${a.lane}"`,
+          fields: ['bars', 'lanes', 'axis', 'slots'],
+        });
+      }
+    }
+  });
+
+  if (Array.isArray(marker)) {
+    const between = marker.filter((value) => isNumber(value) && !Number.isInteger(value));
+    if (slots && between.length > 0) {
+      problems.push({
+        problem: `marker ${between.join(', ')} must be a whole number when "slots" is true`,
+        fields: ['marker', 'slots'],
+      });
+    }
+    const outside = marker.filter((value) => isNumber(value) && (value < first || value > last));
+    if (outside.length > 0) {
+      problems.push({
+        problem: `marker ${outside.join(', ')} is outside the axis (${first} to ${last})`,
+        fields: ['marker', 'axis'],
+      });
+    }
+  }
+
+  // Text too long for its bar goes above it, where it must not run into its neighbour's, at the
+  // usual font size and at twice it.
+  const timeline = readTimeline(state);
+  const reported = new Set<string>();
+  for (const fontScale of [1, 2]) {
+    for (const [a, b] of layoutTimeline(timeline, REFERENCE_WIDTH, fontScale).clashes) {
+      if (reported.has(`${a},${b}`)) continue;
+      reported.add(`${a},${b}`);
+      const larger = fontScale > 1 ? ' at twice the font size' : '';
+      problems.push({
+        problem: `the texts of bars ${a} and ${b} run into each other on a 320 px wide phone${larger}; shorten them or make the bars wider`,
+        fields: ['bars', 'axis', 'lanes', 'slots'],
+      });
+    }
+  }
+  return problems;
+}
+
 const BLOCKS: Partial<Record<BlockType, BlockRules>> = {
   tape: {
+    engine: 1,
     fields: {
       items: cellValues,
       cursor: (path, value) =>
@@ -97,6 +255,7 @@ const BLOCKS: Partial<Record<BlockType, BlockRules>> = {
     },
   },
   memoryGrid: {
+    engine: 1,
     fields: {
       slots: (path, value) =>
         isWhole(value) && value >= 1 && value <= MAX_CELLS
@@ -127,7 +286,75 @@ const BLOCKS: Partial<Record<BlockType, BlockRules>> = {
       ];
     },
   },
+  timeline: {
+    engine: 2,
+    fields: {
+      axis: (path, value) => {
+        const problem = axisProblem(value, false);
+        return problem === undefined ? [] : [`${path}: ${problem}`];
+      },
+      slots: (path, value) => (typeof value === 'boolean' ? [] : [`${path}: must be true or false`]),
+      lanes: (path, value) => {
+        if (!Array.isArray(value) || value.length === 0 || value.length > MAX_LANES) {
+          return [`${path}: must be a list of 1 to ${MAX_LANES} lane names`];
+        }
+        const problems = value.flatMap((name, index) =>
+          lineOfText(MAX_LANE_NAME)(`${path}.${index}`, name),
+        );
+        if (new Set(value).size !== value.length) problems.push(`${path}: two lanes share a name`);
+        return problems;
+      },
+      bars,
+      marker: (path, value) => {
+        if (!Array.isArray(value) || value.length > MAX_MARKERS || !value.every(isNumber)) {
+          return [`${path}: must be a list of at most ${MAX_MARKERS} numbers on the axis`];
+        }
+        return new Set(value).size === value.length ? [] : [`${path}: two markers share a value`];
+      },
+      footnote: lineOfText(MAX_FOOTNOTE),
+      flash: indexList('bar'),
+      hl: indexList('bar'),
+    },
+    state: timelineState,
+    stepState: ({ bars: drawn, flash, hl }) => {
+      const count = Array.isArray(drawn) ? drawn.length : 0;
+      const problems: string[] = [];
+      for (const [name, list] of [
+        ['flash', flash],
+        ['hl', hl],
+      ] as const) {
+        // A list that breaks its own rules is reported where it is written.
+        if (!Array.isArray(list) || indexList('bar')(name, list).length > 0) continue;
+        const outside = list.filter((index) => isIndex(index) && index >= count);
+        if (outside.length > 0) {
+          problems.push(
+            `${name} ${outside.join(', ')} points past the last bar (the timeline has ${plural(count, 'bar')}, counted from 0)`,
+          );
+        }
+      }
+      if (Array.isArray(flash) && Array.isArray(hl)) {
+        const both = flash.filter((index) => hl.includes(index));
+        if (both.length > 0) {
+          problems.push(`bar ${both.join(', ')} is in both "flash" and "hl"; a changed bar needs only "flash"`);
+        }
+      }
+      return problems;
+    },
+  },
 };
+
+/**
+ * The lesson engine a scene needs: the highest of its blocks' (plan, section 22). A lesson
+ * whose `minEngine` is lower would reach older apps that cannot draw it.
+ */
+export function engineNeeded(actors: readonly { type: string }[]): { engine: number; type?: string } {
+  let needed: { engine: number; type?: string } = { engine: 1 };
+  for (const { type } of actors) {
+    const engine = rulesFor(type)?.engine ?? 1;
+    if (engine > needed.engine) needed = { engine, type };
+  }
+  return needed;
+}
 
 /** The blocks a lesson file can use. */
 export const BUILT_BLOCKS = Object.keys(BLOCKS) as BlockType[];

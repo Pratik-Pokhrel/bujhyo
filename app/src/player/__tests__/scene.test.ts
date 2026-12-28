@@ -99,3 +99,16 @@ describe('scene state at a step', () => {
     expect(frozenSteps).toEqual(steps);
   });
 });
+
+describe('a timeline', () => {
+  test('loses its flash and hl after the step that sets them, and keeps its bars', () => {
+    const chart: SceneActor[] = [{ id: 'cpu', type: 'timeline', axis: [0, 9], lanes: ['CPU'] }];
+    const bars = [{ lane: 'CPU', start: 0, end: 6, text: 'P1' }];
+    const timelineSteps = [{ set: { cpu: { bars, flash: [0], hl: [0] } } }, {}];
+    expect(sceneAt(chart, timelineSteps, 0).cpu).toMatchObject({ bars, flash: [0], hl: [0] });
+    const later = sceneAt(chart, timelineSteps, 1).cpu;
+    expect(later.bars).toEqual(bars);
+    expect(later).not.toHaveProperty('flash');
+    expect(later).not.toHaveProperty('hl');
+  });
+});

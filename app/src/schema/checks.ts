@@ -1,4 +1,4 @@
-import { checkScene } from './block-fields.ts';
+import { checkScene, engineNeeded } from './block-fields.ts';
 import { ENGINE_VERSION } from './lesson.ts';
 import type { Course, Lesson } from './lesson.ts';
 
@@ -129,6 +129,11 @@ export function checkLessonSet(files: LessonFile[], courses?: Course[]): CheckEr
           }
         }
       });
+
+      const needed = engineNeeded(lesson.scene.actors);
+      if (lesson.minEngine < needed.engine) {
+        add(`uses block "${needed.type}", which needs "minEngine": ${needed.engine} or higher`);
+      }
 
       for (const problem of checkScene(lesson.scene.actors, lesson.steps)) add(problem);
     }

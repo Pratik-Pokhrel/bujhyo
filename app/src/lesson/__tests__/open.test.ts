@@ -44,8 +44,8 @@ describe('openLesson', () => {
   });
 
   test('says a lesson needs a newer app when one of its blocks is not built yet', () => {
-    // Timeline is a block type the rules know, but this app does not draw yet.
-    const scene = { actors: [{ id: 'gantt', type: 'timeline' }] };
+    // Table is a block type the rules know, but this app does not draw yet.
+    const scene = { actors: [{ id: 'processes', type: 'table' }] };
     expect(openLesson({ ...sample, scene })).toEqual({ status: 'newer' });
   });
 

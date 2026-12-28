@@ -465,4 +465,15 @@ describe('lesson set checks', () => {
     ]);
     expect(checkLessonSet([file(scripted({ minEngine, status: 'draft' }))], courses)).toEqual([]);
   });
+
+  test('rejects a lesson whose blocks need a higher minEngine, draft or not', () => {
+    const chart = { id: 'cpu', type: 'timeline', axis: [0, 4], lanes: ['CPU'] };
+    const scene = { actors: [{ id: 'frames', type: 'memoryGrid', slots: 3 }, chart] };
+    const message = 'uses block "timeline", which needs "minEngine": 2 or higher';
+    for (const status of ['published', 'draft']) {
+      const errors = checkLessonSet([file(scripted({ scene, status }))], courses);
+      expect(errors.map((e) => e.message)).toEqual([message]);
+    }
+    expect(checkLessonSet([file(scripted({ scene, minEngine: 2 }))], courses)).toEqual([]);
+  });
 });
