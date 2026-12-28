@@ -73,9 +73,16 @@ export function useReduceMotion(): boolean {
  * A number that eases to `target` whenever the target changes (plan, section 10), or jumps
  * there when `reduceMotion` is true (plan, section 17). Blocks only animate between states
  * worked out from the lesson; the animation itself is never the source of truth.
+ *
+ * `from` is where it starts when the block first draws it, such as 0 for a bar that grows into
+ * place; it moves to `target` straight away, or jumps there with reduce motion on.
  */
-export function useMovingValue(target: number, reduceMotion: boolean): SharedValue<number> {
-  const value = useSharedValue(target);
+export function useMovingValue(
+  target: number,
+  reduceMotion: boolean,
+  from: number = target,
+): SharedValue<number> {
+  const value = useSharedValue(reduceMotion ? target : from);
   useEffect(() => {
     value.set(
       reduceMotion

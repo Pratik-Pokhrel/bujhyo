@@ -27,6 +27,7 @@ export type SceneState = Readonly<Record<string, ActorState>>;
  */
 export const STEP_ONLY_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ['memoryGrid', ['flash']],
+  ['timeline', ['flash', 'hl']],
 ]);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

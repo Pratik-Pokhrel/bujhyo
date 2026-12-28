@@ -4,6 +4,7 @@ import type { BLOCK_TYPES } from '@/schema/lesson';
 
 import { MemoryGrid } from './MemoryGrid';
 import { Tape } from './Tape';
+import { Timeline } from './Timeline';
 import type { BlockProps } from './types';
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
@@ -16,6 +17,7 @@ export type BlockType = (typeof BLOCK_TYPES)[number];
 export const blocks: Partial<Record<BlockType, ComponentType<BlockProps>>> = {
   tape: Tape,
   memoryGrid: MemoryGrid,
+  timeline: Timeline,
 };
 
 export type { BlockProps } from './types';

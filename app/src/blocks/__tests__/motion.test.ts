@@ -67,6 +67,20 @@ describe('useMovingValue', () => {
     await rerender({ to: 100 });
     expect(result.current.get()).toBe(100);
   });
+
+  test('moves from a start value to its target when it first appears', async () => {
+    const { result } = await renderHook(() => useMovingValue(100, false, 0));
+    jest.advanceTimersByTime(MOVE_DURATION - FRAME);
+    expect(result.current.get()).toBeGreaterThan(0);
+    expect(result.current.get()).toBeLessThan(100);
+    jest.advanceTimersByTime(2 * FRAME);
+    expect(result.current.get()).toBe(100);
+  });
+
+  test('starts at its target, not the start value, when reduce motion is on', async () => {
+    const { result } = await renderHook(() => useMovingValue(100, true, 0));
+    expect(result.current.get()).toBe(100);
+  });
 });
 
 describe('useReduceMotion', () => {
