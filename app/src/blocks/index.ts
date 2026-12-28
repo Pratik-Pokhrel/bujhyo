@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import type { BLOCK_TYPES } from '@/schema/lesson';
 
 import { MemoryGrid } from './MemoryGrid';
+import { Table } from './Table';
 import { Tape } from './Tape';
 import { Timeline } from './Timeline';
 import type { BlockProps } from './types';
@@ -18,6 +19,7 @@ export const blocks: Partial<Record<BlockType, ComponentType<BlockProps>>> = {
   tape: Tape,
   memoryGrid: MemoryGrid,
   timeline: Timeline,
+  table: Table,
 };
 
 export type { BlockProps } from './types';

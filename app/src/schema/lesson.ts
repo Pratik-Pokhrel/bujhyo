@@ -14,7 +14,7 @@ import { z } from 'zod';
 export const SCHEMA_VERSION = 1;
 
 /** The highest lesson engine this app can play. Raise it when a block or simulator is added. */
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 
 /** Teaching rules (plan, section 5): 6 to 14 steps, about 25 words per caption. */
 export const MIN_STEPS = 6;

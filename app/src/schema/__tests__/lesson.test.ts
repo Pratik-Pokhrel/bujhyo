@@ -476,4 +476,16 @@ describe('lesson set checks', () => {
     }
     expect(checkLessonSet([file(scripted({ scene, minEngine: 2 }))], courses)).toEqual([]);
   });
+
+  test('asks the highest engine of all blocks: a table needs 3', () => {
+    const table = { id: 'procs', type: 'table', cols: ['Process'], rows: [['P1']] };
+    const chart = { id: 'cpu', type: 'timeline', axis: [0, 4], lanes: ['CPU'] };
+    const frames = { id: 'frames', type: 'memoryGrid', slots: 3 };
+    const scene = { actors: [frames, chart, table] };
+    const errors = checkLessonSet([file(scripted({ scene, minEngine: 2 }))], courses);
+    expect(errors.map((e) => e.message)).toEqual([
+      'uses block "table", which needs "minEngine": 3 or higher',
+    ]);
+    expect(checkLessonSet([file(scripted({ scene, minEngine: 3 }))], courses)).toEqual([]);
+  });
 });

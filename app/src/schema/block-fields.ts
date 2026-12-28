@@ -13,6 +13,21 @@ import {
   REFERENCE_WIDTH,
   spanProblem,
 } from '../blocks/timelineLayout.ts';
+import {
+  CELL_KEY,
+  cellKey,
+  characters,
+  INDEX_KEY,
+  layoutTable,
+  MAX_FLASH_CELLS,
+  MAX_HEADER,
+  MAX_TABLE_CELL,
+  MAX_TABLE_COLUMNS,
+  MAX_TABLE_ROWS,
+  MAX_TAG,
+  readTable,
+  type TextPlace,
+} from '../blocks/tableLayout.ts';
 import { sceneAt, STEP_ONLY_FIELDS } from '../player/scene.ts';
 import type { ActorState, SceneActor, SceneStep } from '../player/scene.ts';
 import { MAX_LABEL } from './lesson.ts';
@@ -99,11 +114,14 @@ const label: FieldCheck = (path, value) =>
     ? []
     : [`${path}: must be text of at most ${MAX_LABEL} characters, not blank`];
 
-/** Text of at most `max` characters on one line, not blank. */
+/**
+ * Text of at most `max` characters on one line, not blank. `count` says what a character is: by
+ * default a UTF-16 unit; tables count code points (tableLayout.ts, characters).
+ */
 const lineOfText =
-  (max: number): FieldCheck =>
+  (max: number, count = (text: string) => text.length): FieldCheck =>
   (path, value) => {
-    if (typeof value !== 'string' || value.trim() === '' || value.length > max) {
+    if (typeof value !== 'string' || value.trim() === '' || count(value) > max) {
       return [`${path}: must be text of at most ${max} characters, not blank`];
     }
     if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) {
@@ -237,6 +255,204 @@ function timelineState(state: ActorState): LastingProblem[] {
   return problems;
 }
 
+/** What is wrong with a table cell, if anything: a number, a short line of text, or null. */
+function tableCellProblem(value: unknown): string | undefined {
+  if (value === null) return undefined;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && String(value).length <= MAX_TABLE_CELL
+      ? undefined
+      : `must be a number of at most ${MAX_TABLE_CELL} characters`;
+  }
+  if (typeof value !== 'string') {
+    return `must be a number or a string of at most ${MAX_TABLE_CELL} characters, or null for an empty cell`;
+  }
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) {
+    return 'must not contain line breaks, tabs or other control characters';
+  }
+  if (value.replace(/\p{DI}/gu, '').trim() === '') return 'must not be blank; write null for an empty cell';
+  return characters(value) <= MAX_TABLE_CELL ? undefined : `must be at most ${MAX_TABLE_CELL} characters`;
+}
+
+const tableCols: FieldCheck = (path, value) => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_TABLE_COLUMNS) {
+    return [`${path}: must be a list of 1 to ${MAX_TABLE_COLUMNS} header texts`];
+  }
+  return value.flatMap((text, index) => lineOfText(MAX_HEADER, characters)(`${path}.${index}`, text));
+};
+
+const tableRows: FieldCheck = (path, value) => {
+  if (!Array.isArray(value) || value.length > MAX_TABLE_ROWS) {
+    return [`${path}: must be a list of at most ${MAX_TABLE_ROWS} rows`];
+  }
+  return value.flatMap((row, index) => {
+    if (!Array.isArray(row) || row.length === 0 || row.length > MAX_TABLE_COLUMNS) {
+      return [`${path}.${index}: must be a list of 1 to ${MAX_TABLE_COLUMNS} cells`];
+    }
+    return row.flatMap((cell, column) => {
+      const problem = tableCellProblem(cell);
+      return problem === undefined ? [] : [`${path}.${index}.${column}: ${problem}`];
+    });
+  });
+};
+
+/** A list of different [row, column] cells, counted from 0. */
+const cellList: FieldCheck = (path, value) => {
+  const pairs =
+    Array.isArray(value) &&
+    value.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isIndex));
+  if (!pairs) return [`${path}: must be a list of [row, column] cells, counted from 0`];
+  const keys = (value as [number, number][]).map(([row, column]) => cellKey(row, column));
+  return new Set(keys).size === keys.length ? [] : [`${path}: names a cell twice`];
+};
+
+/** The cells changed at a step, no more than MAX_FLASH_CELLS of them. */
+const flashList: FieldCheck = (path, value) =>
+  Array.isArray(value) && value.length > MAX_FLASH_CELLS
+    ? [`${path}: must name at most ${MAX_FLASH_CELLS} cells, so that not too many changed cells light up at once`]
+    : cellList(path, value);
+
+/** An object whose keys match `key` and whose values are short tags. */
+const tagObject =
+  (key: RegExp, keyName: string): FieldCheck =>
+  (path, value) => {
+    if (!isPlainObject(value)) return [`${path}: must be an object of ${keyName}: text`];
+    return Object.entries(value).flatMap(([name, text]) => [
+      ...(key.test(name) ? [] : [`${path}: "${name}" must be ${keyName}, counted from 0`]),
+      ...lineOfText(MAX_TAG, characters)(`${path}.${name}`, text),
+    ]);
+  };
+
+/** Problems in what a table shows at a step that last until a later step changes them. */
+function tableState(state: ActorState): LastingProblem[] {
+  const problems: LastingProblem[] = [];
+  const { cols, rows, colMark } = state;
+  if (cols === undefined) problems.push({ problem: 'is a table without "cols"', fields: ['cols'] });
+  if (rows === undefined) problems.push({ problem: 'is a table without "rows"', fields: ['rows'] });
+  // A malformed header is reported where it is written; the checks that count columns wait for it.
+  if (!headerUsable(cols)) return problems;
+  const columns = (cols as unknown[]).length;
+  if (Array.isArray(rows)) {
+    rows.forEach((row, index) => {
+      if (Array.isArray(row) && row.length > columns) {
+        problems.push({
+          problem: `row ${index} has ${plural(row.length, 'cell')} but the table has ${plural(columns, 'column')}`,
+          fields: ['rows', 'cols'],
+        });
+      }
+    });
+  }
+  if (isPlainObject(colMark)) {
+    const outside = Object.keys(colMark).filter((key) => INDEX_KEY.test(key) && Number(key) >= columns);
+    if (outside.length > 0) {
+      problems.push({
+        problem: `colMark ${outside.join(', ')} points past the last column (the table has ${plural(columns, 'column')}, counted from 0)`,
+        fields: ['colMark', 'cols'],
+      });
+    }
+  }
+  // The table must fit a small phone, and so must each column mark.
+  const layout = layoutTable(readTable(state), REFERENCE_WIDTH);
+  if (layout.tooWide !== undefined) {
+    problems.push({ problem: tooWideProblem(layout.tooWide), fields: ['cols', 'rows'] });
+  }
+  const marks = tableTextUsable(state) ? layout.unfit.filter(({ kind }) => kind === 'mark') : [];
+  for (const mark of marks) {
+    problems.push({ problem: unfitProblem(mark), fields: ['colMark', 'cols', 'rows'] });
+  }
+  return problems;
+}
+
+/**
+ * Whether every header and cell follows its own rules. A malformed one is read as empty, which
+ * narrows its column, so whether a tag or mark fits is not judged until it is put right.
+ */
+const tableTextUsable = ({ cols, rows }: ActorState) =>
+  tableCols('', cols).length === 0 && tableRows('', rows).length === 0;
+
+/**
+ * The message for a table that does not fit a 320 px wide phone: its headers and cells shrink to
+ * the smallest font before this happens, at any font size setting (tableLayout.ts).
+ */
+function tooWideProblem({ needed, widest }: { needed: number; widest: TextPlace }): string {
+  const what = widest.kind === 'header' ? `the header of ${widest.where}` : widest.where;
+  return `is too wide for a 320 px wide phone even at the smallest font (it needs ${needed} px of ${REFERENCE_WIDTH}); its widest text is ${what} ("${widest.text}"): shorten it or use fewer columns`;
+}
+
+/** The message for a tag or column mark that does not fit its column. */
+function unfitProblem({ kind, where, text }: TextPlace): string {
+  const what =
+    kind === 'mark' ? `the colMark of ${where}` : where.startsWith('row ') ? `the rowTag of ${where}` : `the cellTag in ${where}`;
+  return `has a text that does not fit its column on a 320 px wide phone even at the smallest font: ${what} ("${text}"); shorten it or use fewer columns`;
+}
+
+/** Whether `cols` is a usable header, so that the checks that count columns can run. */
+const headerUsable = (cols: unknown) =>
+  Array.isArray(cols) && cols.length >= 1 && cols.length <= MAX_TABLE_COLUMNS;
+
+/** Problems with the step-only fields of a table: highlights and tags. */
+function tableStepState(state: ActorState): string[] {
+  const { cols, rows, flash, hl, hlRows, cellTag, rowTag } = state;
+  if (!headerUsable(cols)) return [];
+  // Rows that are not a list are reported where they are written, and give no count to check by.
+  const rowCount = Array.isArray(rows) ? rows.length : Infinity;
+  const columns = (cols as unknown[]).length;
+  const counted = Array.isArray(rows) ? `${plural(rowCount, 'row')} and ` : '';
+  const size = `the table has ${counted}${plural(columns, 'column')}, counted from 0`;
+  const problems: string[] = [];
+  const keysOf = (list: unknown) =>
+    Array.isArray(list) && cellList('', list).length === 0
+      ? (list as [number, number][]).map(([row, column]) => cellKey(row, column))
+      : [];
+  for (const [name, list] of [
+    ['flash', flash],
+    ['hl', hl],
+  ] as const) {
+    const outside = keysOf(list).filter((key) => {
+      const [row, column] = key.split(',').map(Number);
+      return row >= rowCount || column >= columns;
+    });
+    if (outside.length > 0) problems.push(`${name} [${outside.join('], [')}] points outside the table (${size})`);
+  }
+  const both = keysOf(flash).filter((key) => keysOf(hl).includes(key));
+  if (both.length > 0) {
+    problems.push(`cell [${both.join('], [')}] is in both "flash" and "hl"; a changed cell needs only "flash"`);
+  }
+  if (Array.isArray(hlRows) && indexList('row')('', hlRows).length === 0) {
+    const outside = hlRows.filter((row) => row >= rowCount);
+    if (outside.length > 0) problems.push(`hlRows ${outside.join(', ')} points past the last row (${size})`);
+  }
+  if (isPlainObject(cellTag)) {
+    const lit = new Set([...keysOf(flash), ...keysOf(hl)]);
+    // A list that breaks its own rules is reported where it is written, and does not say which
+    // cells are highlighted.
+    const listsUsable =
+      [flash, hl].every((list) => list === undefined || cellList('', list).length === 0) &&
+      (hlRows === undefined || indexList('row')('', hlRows).length === 0);
+    for (const key of Object.keys(cellTag)) {
+      if (!CELL_KEY.test(key)) continue;
+      const [row, column] = key.split(',').map(Number);
+      if (row >= rowCount || column >= columns) {
+        problems.push(`cellTag "${key}" points outside the table (${size})`);
+      } else if (listsUsable && !lit.has(key) && !(Array.isArray(hlRows) && hlRows.includes(row))) {
+        problems.push(`cellTag "${key}" is on a cell that is not highlighted; add it to "flash" or "hl"`);
+      }
+    }
+  }
+  if (isPlainObject(rowTag)) {
+    for (const key of Object.keys(rowTag)) {
+      if (!INDEX_KEY.test(key)) continue;
+      if (Number(key) >= rowCount) problems.push(`rowTag ${key} points past the last row (${size})`);
+      else if (isPlainObject(cellTag) && Object.hasOwn(cellTag, `${key},0`)) {
+        problems.push(`row ${key} has both a rowTag and a cellTag in its first cell; use one`);
+      }
+    }
+  }
+  // Tags last for one step, so one that does not fit its column is reported with that step.
+  const unfit = tableTextUsable(state) ? layoutTable(readTable(state), REFERENCE_WIDTH).unfit : [];
+  problems.push(...unfit.filter(({ kind }) => kind === 'tag').map(unfitProblem));
+  return problems;
+}
+
 const BLOCKS: Partial<Record<BlockType, BlockRules>> = {
   tape: {
     engine: 1,
@@ -340,6 +556,22 @@ const BLOCKS: Partial<Record<BlockType, BlockRules>> = {
       }
       return problems;
     },
+  },
+  table: {
+    engine: 3,
+    fields: {
+      cols: tableCols,
+      rows: tableRows,
+      flash: flashList,
+      hl: cellList,
+      hlRows: indexList('row'),
+      cellTag: tagObject(CELL_KEY, '"row,column"'),
+      rowTag: tagObject(INDEX_KEY, 'a row number'),
+      colMark: tagObject(INDEX_KEY, 'a column number'),
+      footnote: lineOfText(MAX_FOOTNOTE, characters),
+    },
+    state: tableState,
+    stepState: tableStepState,
   },
 };
 
