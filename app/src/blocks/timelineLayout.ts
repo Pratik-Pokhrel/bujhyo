@@ -40,7 +40,7 @@ const NAME_GAP = 8;
 /** The lane names take at most this share of the width; longer names get a smaller font. */
 const NAME_SHARE = 0.35;
 /** The height of one line of a two-line bar text, as a share of the font size. */
-const LINE_HEIGHT = 1.15;
+export const LINE_HEIGHT = 1.15;
 /** Room above the lanes for the caps of the marker lines on a scale. */
 export const MARKER_ROOM = 8;
 
@@ -228,7 +228,7 @@ export type TimelineLayout = {
  * A text split in two at the space nearest its middle (the earlier one of two as near), or
  * undefined when it has no space to split at.
  */
-function splitText(text: string): [string, string] | undefined {
+export function splitText(text: string): [string, string] | undefined {
   const spaces = [...text.trim().matchAll(/ /g)].map((match) => match.index);
   if (spaces.length === 0) return undefined;
   const trimmed = text.trim();
@@ -240,7 +240,7 @@ function splitText(text: string): [string, string] | undefined {
 }
 
 /** The largest font, up to `most`, at which `length` characters fit in `room`. */
-const fittingFont = (length: number, room: number, most: number) =>
+export const fittingFont = (length: number, room: number, most: number) =>
   length === 0 ? most : Math.min(most, Math.floor(room / (CHARACTER_WIDTH * length)));
 
 /**

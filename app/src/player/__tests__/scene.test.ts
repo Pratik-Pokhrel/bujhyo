@@ -112,3 +112,16 @@ describe('a timeline', () => {
     expect(later).not.toHaveProperty('hl');
   });
 });
+
+describe('a table', () => {
+  test('loses its highlights and tags after the step that sets them, and keeps its cells', () => {
+    const table: SceneActor[] = [{ id: 'procs', type: 'table', cols: ['Process', 'Burst'], rows: [['P1', 6]] }];
+    const marks = { flash: [[0, 1]], hl: [[0, 0]], hlRows: [0], cellTag: { '0,1': 'new' }, rowTag: { 0: 'done' } };
+    const tableSteps = [{ set: { procs: { colMark: { 1: 'tested' }, ...marks } } }, {}];
+    expect(sceneAt(table, tableSteps, 0).procs).toMatchObject(marks);
+    const later = sceneAt(table, tableSteps, 1).procs;
+    expect(later.rows).toEqual([['P1', 6]]);
+    expect(later.colMark).toEqual({ 1: 'tested' });
+    for (const field of Object.keys(marks)) expect(later).not.toHaveProperty(field);
+  });
+});
