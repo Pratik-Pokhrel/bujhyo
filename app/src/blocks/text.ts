@@ -4,13 +4,15 @@ import { Platform } from 'react-native';
 import { CHARACTER_WIDTH, MIN_FONT_SIZE, TEXT_PADDING } from './layout';
 
 /**
- * On the web, SVG text otherwise falls back to the browser's default serif font. This is the
- * font stack react-native-web gives its Text (measured in the browser on the block's label).
- * On Android and iOS, undefined means the system font.
+ * Diagram text is monospace, like code: values line up, and every character is 0.6 of the font
+ * size wide or a little less, which is the width the layouts assume (layout.ts,
+ * CHARACTER_WIDTH), so a value that fits in the checks fits on screen. Each platform's own
+ * monospace font; on the web a stack, as SVG text otherwise falls back to a serif font.
  */
 export const CELL_FONT_FAMILY = Platform.select({
-  web: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-  default: undefined,
+  web: 'ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Roboto Mono", monospace',
+  ios: 'Menlo',
+  default: 'monospace',
 });
 
 /** A label is shown only when it is real text. */

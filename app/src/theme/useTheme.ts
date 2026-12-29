@@ -1,8 +1,7 @@
-import { useColorScheme } from 'react-native';
-
 import { colors, type Theme } from './colors';
+import { useScheme } from './scheme';
 
-/** The colours for the phone's light or dark setting. */
+/** The colours of the set the learner chose: dark unless they switched to light (scheme.ts). */
 export function useTheme(): Theme {
-  return colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  return colors[useScheme()];
 }

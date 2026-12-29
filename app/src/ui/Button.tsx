@@ -1,11 +1,12 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
+import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  /** The main action on the screen, drawn filled. */
+  /** The main action on the screen, drawn filled and, in the dark set, glowing. */
   primary?: boolean;
   disabled?: boolean;
   /**
@@ -16,7 +17,10 @@ type ButtonProps = {
   hint?: string;
 };
 
-/** A text button at least 48 by 48 density-independent pixels (plan, section 17). */
+/**
+ * A pill-shaped text button at least 48 by 48 density-independent pixels (plan, section 17).
+ * The main one is filled with the accent; the others are outlined and stay quiet.
+ */
 export function Button({ label, onPress, primary = false, disabled = false, hint }: ButtonProps) {
   const theme = useTheme();
 
@@ -30,12 +34,15 @@ export function Button({ label, onPress, primary = false, disabled = false, hint
       style={({ pressed }) => [
         styles.button,
         primary
-          ? { backgroundColor: theme.accent, borderColor: theme.accent }
-          : { backgroundColor: theme.background, borderColor: theme.outline },
+          ? [
+              { backgroundColor: theme.accent, borderColor: theme.accent },
+              disabled ? null : glowStyle(theme.glow, pressed ? 8 : 18),
+            ]
+          : { backgroundColor: 'transparent', borderColor: theme.outline },
         disabled ? styles.disabled : pressed ? styles.pressed : null,
       ]}
     >
-      <Text style={[styles.label, { color: primary ? theme.onAccent : theme.accent }]}>{label}</Text>
+      <Text style={[styles.label, { color: primary ? theme.onAccent : theme.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -44,14 +51,14 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 48,
     minWidth: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 999,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: 16, fontWeight: '600' },
-  pressed: { opacity: 0.75 },
+  label: { fontSize: 16, fontWeight: '600', letterSpacing: 0.2 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   disabled: { opacity: 0.4 },
 });

@@ -87,7 +87,7 @@ export function PreviewList() {
 
 const styles = StyleSheet.create({
   box: { width: '100%', maxWidth: 640, marginTop: 32, gap: 12 },
-  heading: { fontSize: 20, fontWeight: '700' },
+  heading: { fontSize: 20, fontWeight: '600' },
   note: { fontSize: 15 },
   problem: { fontSize: 14, fontFamily: 'monospace' },
   /** At least 48 high, like every touch target (plan, section 17). */

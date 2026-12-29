@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { Theme } from '@/theme/colors';
+import { glowStyle, type Theme } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 
 import type { ScriptedLesson } from './open';
@@ -31,7 +31,7 @@ export function Question({ ask, chosen, onAnswer }: QuestionProps) {
   const right = chosen === ask.answer;
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.outline }]}>
+    <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.divider }]}>
       <Text style={[styles.question, { color: theme.text }]}>{ask.q}</Text>
       {ask.options.map((text, option) => (
         <Option
@@ -83,10 +83,12 @@ function Option({ text, tag, tone, disabled, onPress, theme }: OptionProps) {
       style={({ pressed }) => [
         styles.option,
         {
-          backgroundColor: theme.background,
+          backgroundColor: 'transparent',
           borderColor: marked ? markColor : theme.outline,
-          borderWidth: marked ? 3 : 1.5,
+          borderWidth: marked ? 2.5 : 1.5,
         },
+        // The right answer lights up in the dark set; its tag still says it in words.
+        tone === 'right' ? glowStyle(theme.rightGlow, 14) : null,
         pressed && !disabled ? styles.pressed : null,
       ]}
     >
@@ -99,18 +101,18 @@ function Option({ text, tag, tone, disabled, onPress, theme }: OptionProps) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 10 },
-  question: { fontSize: 18, fontWeight: '600' },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
+  question: { fontSize: 18, fontWeight: '600', lineHeight: 25 },
   option: {
     minHeight: 48,
-    borderRadius: 8,
-    paddingHorizontal: 14,
+    borderRadius: 14,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     justifyContent: 'center',
   },
   optionText: { fontSize: 17 },
   tag: { fontSize: 14, fontWeight: '700', marginTop: 2 },
-  reason: { fontSize: 16 },
+  reason: { fontSize: 16, lineHeight: 23 },
   verdict: { fontWeight: '700' },
-  pressed: { opacity: 0.75 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
 });

@@ -45,6 +45,7 @@ npm-debug.log*
 # Local tool settings and review files
 **/.claude/settings.local.json
 .review-loop/
+.research/
 
 # Editors and operating systems
 .idea/

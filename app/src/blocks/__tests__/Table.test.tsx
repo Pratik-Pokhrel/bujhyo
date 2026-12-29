@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AccessibilityInfo, Dimensions, processColor, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Dimensions, processColor } from 'react-native';
 
 import { colors } from '@/theme/colors';
+import { setScheme } from '@/theme/scheme';
 
 import * as motion from '../motion';
 import { MOVE_DURATION } from '../motion';
@@ -9,8 +10,6 @@ import { describeTable, Table } from '../Table';
 import { layoutTable, readTable } from '../tableLayout';
 import { LINE_HEIGHT } from '../timelineLayout';
 
-// React Native's Jest setup replaces useColorScheme with a mock that answers 'light'.
-const colorScheme = jest.mocked(useColorScheme);
 
 const processes = {
   label: 'Processes',
@@ -44,7 +43,7 @@ async function renderTable(state: Record<string, unknown>, instant = false) {
 }
 
 afterEach(() => {
-  colorScheme.mockReturnValue('light');
+  setScheme('light', { save: false });
   jest.restoreAllMocks();
 });
 
@@ -136,7 +135,7 @@ describe('Table', () => {
   });
 
   test('uses the dark colours when the phone is in dark mode', async () => {
-    colorScheme.mockReturnValue('dark');
+    setScheme('dark', { save: false });
     await renderTable(processes);
     expect(screen.getByTestId('table-cell-1-1')).toHaveProp('fill', {
       type: 0,

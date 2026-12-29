@@ -49,7 +49,7 @@ export function LessonMessage({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 12 },
-  title: { fontSize: 24, fontWeight: '700' },
-  detail: { fontSize: 17 },
+  title: { fontSize: 28, fontWeight: '300', letterSpacing: -0.3 },
+  detail: { fontSize: 17, lineHeight: 24 },
   problem: { fontSize: 14, fontFamily: 'monospace' },
 });

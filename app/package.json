@@ -16,7 +16,10 @@
   },
   "jest": {
     "preset": "jest-expo",
-    "resolver": "react-native-reanimated/jest/resolver"
+    "resolver": "react-native-reanimated/jest/resolver",
+    "setupFiles": [
+      "<rootDir>/jest.setup.js"
+    ]
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
