@@ -1,14 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { AccessibilityInfo, Dimensions, processColor, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Dimensions, processColor } from 'react-native';
 
 import { colors } from '@/theme/colors';
+import { setScheme } from '@/theme/scheme';
 
 import { CELL_SIZE } from '../layout';
 import * as motion from '../motion';
 import { describeTape, readTape, Tape } from '../Tape';
 
-// React Native's Jest setup replaces useColorScheme with a mock that answers 'light'.
-const colorScheme = jest.mocked(useColorScheme);
 
 const pages = { label: 'Pages requested', items: [7, 0, 1, 2], cursor: 2 };
 
@@ -19,7 +18,7 @@ async function renderTape(state: Record<string, unknown>, width = 320) {
 }
 
 afterEach(() => {
-  colorScheme.mockReturnValue('light');
+  setScheme('light', { save: false });
   jest.restoreAllMocks();
 });
 
@@ -170,7 +169,7 @@ describe('Tape', () => {
   });
 
   test('uses the dark colours when the phone is in dark mode', async () => {
-    colorScheme.mockReturnValue('dark');
+    setScheme('dark', { save: false });
     await renderTape(pages);
     expect(screen.getByText('Pages requested')).toHaveStyle({ color: colors.dark.textSecondary });
     expect(screen.getByTestId('tape-cell-0')).toHaveProp('fill', {

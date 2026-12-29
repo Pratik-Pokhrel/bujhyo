@@ -1,15 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { AccessibilityInfo, Dimensions, processColor, useColorScheme } from 'react-native';
+import { AccessibilityInfo, Dimensions, processColor } from 'react-native';
 import { Rect } from 'react-native-svg';
 
 import { colors } from '@/theme/colors';
+import { setScheme } from '@/theme/scheme';
 
 import * as motion from '../motion';
 import { describeTimeline, Timeline } from '../Timeline';
 import { layoutTimeline, readTimeline } from '../timelineLayout';
 
-// React Native's Jest setup replaces useColorScheme with a mock that answers 'light'.
-const colorScheme = jest.mocked(useColorScheme);
 
 const cpu = {
   label: 'CPU over time',
@@ -29,7 +28,7 @@ async function renderTimeline(state: Record<string, unknown>) {
 }
 
 afterEach(() => {
-  colorScheme.mockReturnValue('light');
+  setScheme('light', { save: false });
   jest.restoreAllMocks();
 });
 
@@ -346,7 +345,7 @@ describe('Timeline', () => {
   });
 
   test('uses the dark colours when the phone is in dark mode', async () => {
-    colorScheme.mockReturnValue('dark');
+    setScheme('dark', { save: false });
     await renderTimeline(cpu);
     expect(screen.getByTestId('timeline-lane-0')).toHaveProp('fill', {
       type: 0,

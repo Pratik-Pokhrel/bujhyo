@@ -6,6 +6,7 @@ import { blocks } from '@/blocks';
 import { useReduceMotion } from '@/blocks/motion';
 import { makePlayerReducer, startPlayer } from '@/player/player';
 import { sceneAt } from '@/player/scene';
+import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 import { Button } from '@/ui/Button';
 
@@ -120,6 +121,10 @@ export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: Les
         onContentSizeChange={revealReason}
       >
         <View style={[styles.column, styles.content]}>
+          <Progress
+            label={player.finished ? 'Lesson complete' : `Step ${player.step + 1} of ${steps.length}`}
+            share={player.finished ? 1 : (player.step + 1) / steps.length}
+          />
           <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
             {lesson.title}
           </Text>
@@ -157,11 +162,8 @@ export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: Les
           </View>
         </View>
       </ScrollView>
-      <View style={[styles.bar, { borderTopColor: theme.outline }]}>
+      <View style={[styles.bar, { borderTopColor: theme.divider }]}>
         <View style={[styles.column, styles.barContent]}>
-          <Text style={[styles.progress, { color: theme.textSecondary }]}>
-            {player.finished ? 'Lesson complete' : `Step ${player.step + 1} of ${steps.length}`}
-          </Text>
           <View style={styles.controls}>
             <Button
               label="Back"
@@ -193,10 +195,37 @@ export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: Les
   );
 }
 
+/**
+ * How far through the lesson the learner is: a thin line in the accent and the words for it.
+ * The line only repeats the words, so it says nothing to a screen reader.
+ */
+function Progress({ label, share }: { label: string; share: number }) {
+  const theme = useTheme();
+
+  return (
+    <View style={styles.progressRow}>
+      <View
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        style={[styles.track, { backgroundColor: theme.divider }]}
+      >
+        <View
+          style={[
+            styles.fill,
+            { width: `${Math.round(share * 100)}%`, backgroundColor: theme.accent },
+            glowStyle(theme.glow, 8),
+          ]}
+        />
+      </View>
+      <Text style={[styles.progress, { color: theme.textSecondary }]}>{label}</Text>
+    </View>
+  );
+}
+
 /** The end of a lesson: the common mistake and the recap (plan, section 2). */
 function LessonEnd({ lesson }: { lesson: ScriptedLesson }) {
   const theme = useTheme();
-  const card = [styles.card, { backgroundColor: theme.surface, borderColor: theme.outline }];
+  const card = [styles.card, { backgroundColor: theme.surface, borderColor: theme.divider }];
 
   return (
     <View style={styles.end}>
@@ -225,18 +254,21 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   /** One column, never wider than a phone held upright, centred on a wide screen. */
   column: { width: '100%', maxWidth: 640, alignSelf: 'center' },
-  content: { padding: 16, gap: 16 },
-  title: { fontSize: 24, fontWeight: '700' },
-  blocks: { gap: 16 },
+  content: { padding: 16, gap: 18 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  track: { flex: 1, height: 3, borderRadius: 2, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 2 },
+  progress: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  title: { fontSize: 30, fontWeight: '300', letterSpacing: -0.3 },
+  blocks: { gap: 20 },
   words: { gap: 16 },
-  caption: { fontSize: 18 },
+  caption: { fontSize: 19, fontWeight: '300', lineHeight: 27 },
   end: { gap: 12 },
-  card: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 6 },
-  heading: { fontSize: 17, fontWeight: '700' },
-  body: { fontSize: 17 },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 6 },
+  heading: { fontSize: 17, fontWeight: '600' },
+  body: { fontSize: 17, lineHeight: 24 },
   bar: { borderTopWidth: 1 },
-  barContent: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
-  progress: { fontSize: 15 },
+  barContent: { paddingHorizontal: 16, paddingVertical: 12 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   /** Next or Done takes the rest of the row. */
   main: { flexGrow: 1 },

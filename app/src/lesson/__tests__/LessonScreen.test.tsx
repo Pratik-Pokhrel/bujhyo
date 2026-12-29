@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { AccessibilityInfo, ScrollView, useColorScheme } from 'react-native';
+import { AccessibilityInfo, ScrollView } from 'react-native';
 
 import * as motion from '@/blocks/motion';
 import { colors } from '@/theme/colors';
+import { setScheme } from '@/theme/scheme';
 
 import sample from '../dev-sample.json';
 import { LessonScreen, REPLAY_HOLD } from '../LessonScreen';
@@ -14,14 +15,12 @@ const { lesson } = opened;
 
 const ask = sample.steps[3].ask as { q: string; options: string[]; why: string };
 
-// React Native's Jest setup replaces useColorScheme with a mock that answers 'light'.
-const colorScheme = jest.mocked(useColorScheme);
 // Its ScrollView mock shares these two methods between every ScrollView.
 const scrollTo = jest.mocked(ScrollView.prototype.scrollTo);
 const scrollToEnd = jest.mocked(ScrollView.prototype.scrollToEnd);
 
 afterEach(() => {
-  colorScheme.mockReturnValue('light');
+  setScheme('light', { save: false });
   jest.restoreAllMocks();
   jest.useRealTimers();
   scrollTo.mockClear();
@@ -421,7 +420,7 @@ describe('the lesson screen', () => {
   });
 
   test('uses the dark colours when the phone is in dark mode', async () => {
-    colorScheme.mockReturnValue('dark');
+    setScheme('dark', { save: false });
     await renderLesson();
     expect(screen.getByRole('header', { name: lesson.title })).toHaveStyle({
       color: colors.dark.text,
