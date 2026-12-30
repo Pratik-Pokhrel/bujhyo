@@ -489,3 +489,139 @@ describe('lesson set checks', () => {
     expect(checkLessonSet([file(scripted({ scene, minEngine: 3 }))], courses)).toEqual([]);
   });
 });
+
+describe('simulated lesson checks', () => {
+  const courses: Course[] = [{ id: 'os', title: 'Operating systems' }];
+  const messagesOf = (data: Record<string, unknown>) => {
+    const lesson = Lesson.parse(data);
+    return checkLessonSet([{ path: `os/${lesson.id}.json`, lesson }], courses).map((e) => e.message);
+  };
+  /** A simulated lesson the content build accepts: 7 steps: the simulator's 6 and a question before step 3. */
+  const good = (overrides: Record<string, unknown> = {}) =>
+    simulated({
+      minEngine: 4,
+      checkedAgainst: 'FIFO traced by hand, step by step',
+      controls: [
+        { param: 'frames', label: 'Frames', min: 1, max: 5 },
+        { param: 'refs', type: 'numberList', label: 'Pages', min: 0, max: 9, maxLength: 12 },
+      ],
+      ...overrides,
+    });
+
+  test('accepts a simulated lesson whose input, question and controls fit', () => {
+    expect(messagesOf(good())).toEqual([]);
+  });
+
+  test('needs the lesson engine that plays simulated lessons', () => {
+    expect(messagesOf(good({ minEngine: 3 }))).toEqual([
+      'a simulated lesson needs "minEngine": 4 or higher',
+    ]);
+  });
+
+  test('runs the simulator on the lesson’s own params', () => {
+    const controls = [{ param: 'frames' }];
+    expect(messagesOf(good({ params: { policy: 'fifo', frames: 3, refs: [] }, controls }))).toEqual([
+      'params: Add at least one page request.',
+    ]);
+  });
+
+  test('checks where the questions are pinned', () => {
+    const ask = { q: 'Which page leaves?', options: ['7', '0'], answer: 0, why: 'Oldest.' };
+    for (const atStep of [0, 6]) {
+      expect(messagesOf(good({ questions: [{ atStep, ask }] }))).toEqual([
+        'questions.0.atStep: must be from 1 to 5',
+      ]);
+    }
+    expect(messagesOf(good({ questions: [{ atStep: 1, ask }, { atStep: 1, ask }] }))).toEqual([
+      'questions.1.atStep: another question is already on step 1',
+    ]);
+  });
+
+  test('needs the lesson’s own input to fit the limits of its controls', () => {
+    expect(messagesOf(good({ controls: [{ param: 'frames', label: 'Frames', min: 4, max: 5 }] }))).toEqual([
+      "controls: the lesson's own input breaks a limit: Frames must be a whole number from 4 to 5.",
+    ]);
+  });
+
+  test('refuses to publish a lesson whose simulator is not built, but keeps it as a draft', () => {
+    const disk = { simulator: 'diskScheduling', controls: [{ param: 'frames' }] };
+    expect(messagesOf(good(disk))).toEqual(['simulator "diskScheduling" is not built yet']);
+    expect(messagesOf(good({ ...disk, status: 'draft' }))).toEqual([]);
+  });
+
+  test('refuses to publish a lesson whose own input gives too few steps', () => {
+    const data = good({ params: { policy: 'fifo', frames: 3, refs: [1] }, questions: [{ atStep: 1, ask: simulated().questions[0].ask }] });
+    expect(messagesOf(data)).toEqual([
+      "questions: the lesson's own input gives 4 steps with its questions; a lesson needs 6 to 14",
+    ]);
+  });
+
+  test('rejects two controls for one param, and an option listed twice', () => {
+    expect(errorsOf(good({ controls: [{ param: 'frames' }, { param: 'frames' }] }))).toEqual([
+      'another control already changes "frames"',
+    ]);
+    const options = ['fifo', { value: 'fifo', label: 'First in' }];
+    expect(errorsOf(good({ controls: [{ param: 'policy', type: 'choice', options }] }))).toEqual([
+      'a choice must not list an option twice',
+    ]);
+  });
+
+  test('rejects two options that show the same words', () => {
+    const same = [
+      ['fifo', { value: 'lru', label: 'FIFO' }],
+      [{ value: 'a', label: 'Same' }, { value: 'b', label: 'Same' }],
+    ];
+    for (const options of same) {
+      expect(errorsOf(good({ controls: [{ param: 'policy', type: 'choice', options }] }))).toEqual([
+        'two options of a choice must not show the same words',
+      ]);
+    }
+  });
+
+  test('needs the untouched form to give back the lesson’s own params', () => {
+    const controls = [{ param: 'frames', type: 'numberList' }];
+    expect(messagesOf(good({ controls }))).toEqual([
+      'controls: the untouched form changes the lesson\'s "frames"; use a control of its type',
+    ]);
+  });
+
+  test('refuses a choice option that cannot run with the lesson’s other values', () => {
+    const controls = [{ param: 'policy', type: 'choice', options: ['fifo', 'lfu'] }];
+    expect(messagesOf(good({ controls }))).toEqual([
+      'controls.0: option "lfu" cannot run with the lesson\'s other values: Choose a policy: FIFO, LRU or optimal.',
+    ]);
+    const labelled = [
+      { param: 'policy', type: 'choice', options: ['fifo', { value: 'opt', label: 'Optimal' }] },
+    ];
+    expect(messagesOf(good({ controls: labelled }))).toEqual([]);
+  });
+
+  test('refuses an option that only the lesson’s other values rule out', () => {
+    // Round robin is a real policy, but this lesson has no time slice for it.
+    const data = good({
+      simulator: 'cpuScheduling',
+      params: { policy: 'fcfs', arrivals: [0, 1, 2], bursts: [3, 2, 1] },
+      controls: [{ param: 'policy', type: 'choice', options: ['fcfs', 'rr'] }],
+      questions: [{ atStep: 1, ask: simulated().questions[0].ask }],
+    });
+    expect(messagesOf(data)).toEqual([
+      'controls.0: option "rr" cannot run with the lesson\'s other values: The time slice must be a whole number from 1 to 10.',
+    ]);
+  });
+
+  test('needs a control before a simulated lesson is published', () => {
+    expect(errorsOf(good({ controls: [] }))).toEqual([
+      'a published simulated lesson needs at least one control, to try your own input',
+    ]);
+    expect(errorsOf(good({ controls: [], status: 'draft' }))).toEqual([]);
+  });
+
+  test('a choice needs at least two options', () => {
+    expect(errorsOf(good({ controls: [{ param: 'policy', type: 'choice', options: ['fifo'] }] }))).toEqual([
+      'a choice needs at least two options',
+    ]);
+    expect(errorsOf(good({ controls: [{ param: 'policy', type: 'choice' }] }))).toEqual([
+      'a choice needs at least two options',
+    ]);
+  });
+});

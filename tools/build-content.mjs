@@ -14,7 +14,9 @@
  * same lesson format (app/src/schema/lesson.ts) once it loads them (plan, Phase 2
  * and 4), but only the content build is this strict. The rules live in
  * app/src/schema, which takes the block sizes from app/src/blocks/layout.ts and the
- * scene state from app/src/player/scene.ts; this file only reads, writes and prints.
+ * scene state from app/src/player/scene.ts. For simulated lessons they also use
+ * app/src/lesson/form.ts, app/src/lesson/simulated.ts and app/src/simulators/. This file
+ * only reads, writes and prints.
  *
  * The build checks the lesson format, rejects misspelled (unknown) and duplicated
  * fields, checks each block's fields and what every step shows, and checks the

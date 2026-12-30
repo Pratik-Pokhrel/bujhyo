@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { LessonMessage } from '@/lesson/LessonMessage';
 import { LessonScreen } from '@/lesson/LessonScreen';
 import { messageFor, type MessageText } from '@/lesson/messages';
-import { openLesson, type ScriptedLesson } from '@/lesson/open';
+import { openLesson, type PlayableLesson } from '@/lesson/open';
 
 import { fetchLessonFile, type LessonAnswer } from './client';
 
 type View =
   | { kind: 'loading' }
   /** `load` counts the loads, so that each new version of the lesson opens afresh. */
-  | { kind: 'lesson'; lesson: ScriptedLesson; load: number; resumeAt?: number }
+  | { kind: 'lesson'; lesson: PlayableLesson; load: number; resumeAt?: number }
   | ({ kind: 'message' } & MessageText);
 
 type PreviewLessonProps = { id: string; onLeave: () => void };

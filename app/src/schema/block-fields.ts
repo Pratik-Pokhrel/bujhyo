@@ -595,8 +595,9 @@ const rulesFor = (type: string): BlockRules | undefined =>
   Object.hasOwn(BLOCKS, type) ? BLOCKS[type as BlockType] : undefined;
 
 /**
- * Every problem in the scene of a scripted lesson, as "<path>: <message>" or as an
- * unknown field. Changes to an actor that is not in the scene are left to checkLessonSet.
+ * Every problem in the scene of a lesson (steps written, or computed by a simulator), as
+ * "<path>: <message>" or as an unknown field. Changes to an actor that is not in the scene are
+ * left to checkLessonSet.
  */
 export function checkScene(actors: readonly SceneActor[], steps: readonly SceneStep[]): string[] {
   const problems: string[] = [];
