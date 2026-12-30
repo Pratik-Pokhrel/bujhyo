@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Platform,
   ScrollView,
   StyleSheet,
@@ -22,6 +21,7 @@ import { Controls } from './Controls';
 import { isDeepEqual } from './form';
 import type { PlayableLesson } from './open';
 import { Question } from './Question';
+import { focusable, useTakeFocus } from './useTakeFocus';
 
 /**
  * How long Replay shows the state before the current step, in milliseconds, before moving to
@@ -39,6 +39,8 @@ type LessonScreenProps = {
    * last step.
    */
   resumeAt?: number;
+  /** Focus moves to the title when the lesson appears, for one that a Reload brought. */
+  focusTitle?: boolean;
   /** Called on Replay with the current step: preview mode then loads the lesson file again. */
   onReplay?: (step: number) => void;
   /**
@@ -110,19 +112,13 @@ function LessonPlayer({
   onTry,
   ownInput = false,
   rerun = false,
+  focusTitle = false,
 }: LessonPlayerProps) {
   const theme = useTheme();
   const { steps } = lesson;
-  // Running an input mounts this player afresh, and focus would be left behind on the old
-  // page: move it to the title, so that the new run announces itself.
-  const title = useRef<React.ComponentRef<typeof Text>>(null);
-  useEffect(() => {
-    const node = title.current;
-    if (!rerun || node === null) return;
-    // react-native-web has no AccessibilityInfo focus: focus the element itself.
-    if (Platform.OS === 'web') (node as unknown as { focus: () => void }).focus();
-    else AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
-  }, [rerun]);
+  // Running an input mounts this player afresh, and a Reload replaces the message with it:
+  // focus would be left behind on the old page, so the title takes it.
+  const title = useTakeFocus(rerun || focusTitle);
   const reducer = useMemo(() => makePlayerReducer(steps), [steps]);
   const [player, dispatch] = useReducer(reducer, resumeAt, (step?: number) =>
     startPlayer(step === undefined ? 0 : Math.max(0, Math.min(step, steps.length - 1))),
@@ -206,8 +202,7 @@ function LessonPlayer({
           <Text
             ref={title}
             accessibilityRole="header"
-            // Lets the web page focus it from code; it is not a tab stop.
-            {...(Platform.OS === 'web' ? { tabIndex: -1 as const } : null)}
+            {...focusable}
             style={[styles.title, { color: theme.text }]}
           >
             {lesson.title}

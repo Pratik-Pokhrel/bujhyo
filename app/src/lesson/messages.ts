@@ -1,3 +1,5 @@
+import type { Failure } from '@/content/store';
+
 import type { OpenedLesson } from './open';
 
 /** What a lesson message (LessonMessage.tsx) says. */
@@ -24,6 +26,31 @@ export function messageFor(
         title: "This lesson can't be opened",
         detail: 'The lesson file breaks the lesson rules.',
         problems: __DEV__ ? opened.problems : [],
+      };
+  }
+}
+
+/** Why a published lesson could not be fetched, and what the learner can do about it. */
+export function unavailableMessage(reason: Failure): MessageText {
+  switch (reason) {
+    case 'unreachable':
+      return {
+        title: "This lesson isn't on your device yet",
+        detail:
+          "The lesson site can't be reached right now. Check your connection, sign in if the " +
+          'Wi-Fi asks you to, then press Reload.',
+      };
+    case 'damaged':
+      return {
+        title: 'The download was damaged',
+        detail:
+          'It is not the lesson as it was published, so it was not used. ' +
+          'Press Reload to try again.',
+      };
+    case 'storage':
+      return {
+        title: "The lesson can't be saved",
+        detail: 'Your device may be out of space. Free some, then press Reload.',
       };
   }
 }

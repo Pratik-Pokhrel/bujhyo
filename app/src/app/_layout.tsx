@@ -1,6 +1,8 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme as NavigationTheme } from 'expo-router';
 import { useEffect, useState } from 'react';
 
+import { useRefresh } from '@/content/useRefresh';
 import { colors } from '@/theme/colors';
 import { loadScheme, useScheme, type Scheme } from '@/theme/scheme';
 import { useBrowserColorScheme } from '@/theme/useBrowserColorScheme';
@@ -28,6 +30,7 @@ function navigationTheme(scheme: Scheme): NavigationTheme {
 }
 
 export default function RootLayout() {
+  const [queries] = useState(() => new QueryClient());
   const scheme = useScheme();
   useBrowserColorScheme(scheme);
 
@@ -37,11 +40,15 @@ export default function RootLayout() {
   useEffect(() => {
     loadScheme().finally(() => setReady(true));
   }, []);
+  // In the background: fetches new and changed lessons.
+  useRefresh(queries);
   if (!ready) return null;
 
   return (
-    <ThemeProvider value={navigationTheme(scheme)}>
-      <Stack screenOptions={{ headerShown: false }} />
-    </ThemeProvider>
+    <QueryClientProvider client={queries}>
+      <ThemeProvider value={navigationTheme(scheme)}>
+        <Stack screenOptions={{ headerShown: false }} />
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }
