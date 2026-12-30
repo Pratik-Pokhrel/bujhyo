@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { glowStyle, type Theme } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 
-import type { ScriptedLesson } from './open';
+import type { PlayableLesson } from './open';
 
-export type Ask = NonNullable<ScriptedLesson['steps'][number]['ask']>;
+export type Ask = NonNullable<PlayableLesson['steps'][number]['ask']>;
 
 type QuestionProps = {
   ask: Ask;

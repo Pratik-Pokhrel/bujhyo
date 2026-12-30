@@ -39,9 +39,11 @@ npx expo install --check                        # after changing packages: compa
 **Preview mode.** `npm run preview` serves the lesson files in `content/lessons` on port 8090.
 In development, the home screen lists them, and Replay in a lesson loads its file again, so a
 saved change shows when you press Replay. The end screen has no Replay: press Back there, then
-Replay. A phone must be on the same network as the computer, and the server should only run on a
-network you trust. Add `-- --host 127.0.0.1` to keep the server to this computer, or
-`-- --root <dir>` to serve the `content/lessons` folder of another copy of the repository.
+Replay. After "Run my input" with a changed input, at the end of a simulated lesson, Replay
+replays your input and no longer reloads the file. A phone must be on the same network as the
+computer, and the server should only run on a network you trust. Add `-- --host 127.0.0.1` to
+keep the server to this computer, or `-- --root <dir>` to serve the `content/lessons` folder of
+another copy of the repository.
 Published builds contain no preview code.
 
 ## Licence

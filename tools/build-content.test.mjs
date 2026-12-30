@@ -346,3 +346,32 @@ test('lists a bad history ref together with the problems in the lessons', (t) =>
   assert.match(output, /--history: "no-such-ref" is not a commit/);
   assert.match(output, /lessons\/os\/os-sample\.json: title/);
 });
+
+const simulatedLesson = (refs) =>
+  lesson({
+    kind: 'simulated',
+    minEngine: 4,
+    scene: undefined,
+    steps: undefined,
+    simulator: 'pageReplacement',
+    params: { policy: 'fifo', frames: 3, refs },
+    controls: [{ param: 'frames', min: 1, max: 5 }],
+    questions: [{ atStep: 3, ask: { q: 'Which?', options: ['7', '0'], answer: 0, why: 'First in.' } }],
+  });
+
+test('accepts a simulated lesson that its simulator can run', (t) => {
+  const repo = repository(t);
+  repo.write('content/lessons/os/os-sample.json', simulatedLesson([7, 0, 1, 2]));
+
+  const { status, output } = repo.run('--check');
+  assert.equal(status, 0, output);
+});
+
+test('rejects a simulated lesson whose params the simulator refuses', (t) => {
+  const repo = repository(t);
+  repo.write('content/lessons/os/os-sample.json', simulatedLesson([]));
+
+  const { status, output } = repo.run('--check');
+  assert.equal(status, 1, output);
+  assert.match(output, /os-sample\.json: params: Add at least one page request\./);
+});

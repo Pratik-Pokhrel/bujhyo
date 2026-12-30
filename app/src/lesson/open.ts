@@ -1,11 +1,37 @@
 import { blocks } from '@/blocks';
-import { ENGINE_VERSION, Lesson, SCHEMA_VERSION } from '@/schema/lesson';
+import type { SceneActor } from '@/player/scene';
+import { ENGINE_VERSION, Lesson, SCHEMA_VERSION, type Control, type Step } from '@/schema/lesson';
+import { simulate, type SimulatorName } from '@/simulators';
 
-export type ScriptedLesson = Extract<Lesson, { kind: 'scripted' }>;
+import { stepsWithQuestions } from './simulated';
+
+export type SimulatedLesson = Extract<Lesson, { kind: 'simulated' }>;
+
+/**
+ * A lesson as the lesson screen plays it: a scripted lesson as written, or a simulated one
+ * with the steps its simulator computed. `simulated` is there for a simulated lesson, so the
+ * screen can offer "try your own input".
+ */
+export type PlayableLesson = {
+  id: string;
+  title: string;
+  mistake: string;
+  recap: string[];
+  scene: { actors: SceneActor[] };
+  steps: Step[];
+  simulated?: {
+    simulator: SimulatorName;
+    /** The input the steps were computed from. */
+    params: Record<string, unknown>;
+    /** The lesson's own input, which the form can go back to. */
+    lessonParams: Record<string, unknown>;
+    controls: Control[];
+  };
+};
 
 /** What the lesson screen can do with a lesson file. */
 export type OpenedLesson =
-  | { status: 'ready'; lesson: ScriptedLesson }
+  | { status: 'ready'; lesson: PlayableLesson }
   /** No lesson has this id. */
   | { status: 'missing' }
   /** It needs a newer app: a newer format or lesson engine, a simulator, or a block not built yet. */
@@ -40,10 +66,78 @@ export function openLesson(data: unknown): OpenedLesson {
   }
 
   const lesson = parsed.data;
-  // Simulators come with a later lesson engine (plan, Phase 3).
-  if (lesson.kind !== 'scripted') return { status: 'newer' };
-  if (lesson.scene.actors.some((actor) => blocks[actor.type] === undefined)) {
-    return { status: 'newer' };
-  }
+  if (lesson.kind === 'simulated') return openSimulated(lesson);
+  if (!allBuilt(lesson.scene.actors)) return { status: 'newer' };
   return { status: 'ready', lesson };
+}
+
+/** Whether this app has every block of the scene; `blocks` lists only those built. */
+const allBuilt = (actors: readonly { type: string }[]) =>
+  actors.every((actor) => Object.hasOwn(blocks, actor.type));
+
+/**
+ * A simulated lesson with the steps of its own input, and each predict question asked just
+ * before the step it is pinned to. The content build runs the same checks, so in a built lesson
+ * they pass.
+ */
+function openSimulated(lesson: SimulatedLesson): OpenedLesson {
+  const simulation = simulate(lesson.simulator, lesson.params);
+  if (simulation === undefined) return { status: 'newer' };
+  if (!simulation.ok) {
+    return { status: 'invalid', problems: simulation.problems.map((problem) => `params: ${problem}`) };
+  }
+  if (!allBuilt(simulation.actors)) return { status: 'newer' };
+
+  const merged = stepsWithQuestions(simulation.steps, lesson.questions);
+  if (!merged.ok) return { status: 'invalid', problems: merged.problems };
+  const { steps } = merged;
+
+  return {
+    status: 'ready',
+    lesson: {
+      ...playable(lesson, simulation.actors, steps),
+      simulated: {
+        simulator: lesson.simulator,
+        params: lesson.params,
+        lessonParams: lesson.params,
+        controls: lesson.controls,
+      },
+    },
+  };
+}
+
+const playable = (
+  lesson: Lesson,
+  actors: SceneActor[],
+  steps: Step[],
+): Omit<PlayableLesson, 'simulated'> => ({
+  id: lesson.id,
+  title: lesson.title,
+  mistake: lesson.mistake,
+  recap: lesson.recap,
+  scene: { actors },
+  steps,
+});
+
+/**
+ * The lesson again with the learner's own input: its steps carry no predict questions, which
+ * belong to the lesson's own input. The simulator's messages when it cannot use the input.
+ */
+export function tryInput(
+  lesson: PlayableLesson,
+  params: Record<string, unknown>,
+): { ok: true; lesson: PlayableLesson } | { ok: false; problems: string[] } {
+  if (lesson.simulated === undefined) return { ok: false, problems: ['This lesson has no simulator.'] };
+  const simulation = simulate(lesson.simulated.simulator, params);
+  if (simulation === undefined) return { ok: false, problems: ['This app cannot run this lesson yet.'] };
+  if (!simulation.ok) return simulation;
+  return {
+    ok: true,
+    lesson: {
+      ...lesson,
+      scene: { actors: simulation.actors },
+      steps: simulation.steps.map((step) => ({ ...step })),
+      simulated: { ...lesson.simulated, params },
+    },
+  };
 }

@@ -1,11 +1,14 @@
+import { choiceOptions, formValues, isDeepEqual, readForm } from '../lesson/form.ts';
+import { stepsWithQuestions } from '../lesson/simulated.ts';
+import { isSimulatorBuilt, simulate, SIMULATOR_ENGINE } from '../simulators/index.ts';
 import { checkScene, engineNeeded } from './block-fields.ts';
 import { ENGINE_VERSION } from './lesson.ts';
 import type { Course, Lesson } from './lesson.ts';
 
 /**
  * Checks a schema alone cannot do: they compare a lesson with its file or with other
- * lessons (plan, section 9), or work out what each step of a scripted lesson shows
- * (block-fields.ts). Pure function: no file access.
+ * lessons (plan, section 9), or work out what each step shows, written or computed by a
+ * simulator (block-fields.ts). Pure function: no file access.
  */
 
 export type LessonFile = {
@@ -136,6 +139,55 @@ export function checkLessonSet(files: LessonFile[], courses?: Course[]): CheckEr
       }
 
       for (const problem of checkScene(lesson.scene.actors, lesson.steps)) add(problem);
+    }
+
+    if (lesson.kind === 'simulated') {
+      if (lesson.minEngine < SIMULATOR_ENGINE) {
+        add(`a simulated lesson needs "minEngine": ${SIMULATOR_ENGINE} or higher`);
+      }
+      const simulation = isSimulatorBuilt(lesson.simulator)
+        ? simulate(lesson.simulator, lesson.params)
+        : undefined;
+      if (simulation === undefined) {
+        if (lesson.status === 'published') add(`simulator "${lesson.simulator}" is not built yet`);
+      } else if (!simulation.ok) {
+        for (const problem of simulation.problems) add(`params: ${problem}`);
+      } else {
+        const needed = engineNeeded(simulation.actors);
+        if (lesson.minEngine < needed.engine) {
+          add(`uses block "${needed.type}", which needs "minEngine": ${needed.engine} or higher`);
+        }
+        const merged = stepsWithQuestions(simulation.steps, lesson.questions);
+        if (!merged.ok) for (const problem of merged.problems) add(problem);
+        else for (const problem of checkScene(simulation.actors, merged.steps)) add(problem);
+      }
+      // The form starts with the lesson's own input, so that input must fit its own limits,
+      // and the untouched form must give it back.
+      const form = readForm(lesson.controls, formValues(lesson.controls, lesson.params), lesson.params);
+      if (!form.ok) {
+        for (const problem of form.problems) add(`controls: the lesson's own input breaks a limit: ${problem}`);
+      } else {
+        for (const { param } of lesson.controls) {
+          if (!isDeepEqual(form.params[param], lesson.params[param])) {
+            add(`controls: the untouched form changes the lesson's "${param}"; use a control of its type`);
+          }
+        }
+      }
+      // A learner's first try of an option keeps the lesson's other values, so it must run
+      // with them.
+      if (simulation?.ok) {
+        for (const [index, control] of lesson.controls.entries()) {
+          if (control.type !== 'choice') continue;
+          for (const { value } of choiceOptions(control)) {
+            const tried = simulate(lesson.simulator, { ...lesson.params, [control.param]: value });
+            if (tried && !tried.ok) {
+              add(
+                `controls.${index}: option "${value}" cannot run with the lesson's other values: ${tried.problems.join(' ')}`,
+              );
+            }
+          }
+        }
+      }
     }
   }
 

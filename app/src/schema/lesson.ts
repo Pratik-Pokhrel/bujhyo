@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { choiceOptions } from '../lesson/form.ts';
+
 /**
  * The rules for a valid lesson file. Used by the tests and the content build
  * (tools/build-content.mjs) now, and by the app once it loads lessons (plan,
@@ -14,7 +16,7 @@ import { z } from 'zod';
 export const SCHEMA_VERSION = 1;
 
 /** The highest lesson engine this app can play. Raise it when a block or simulator is added. */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 
 /** Teaching rules (plan, section 5): 6 to 14 steps, about 25 words per caption. */
 export const MIN_STEPS = 6;
@@ -78,6 +80,8 @@ export const Step = z
     message: 'a step needs a caption (say) or a question (ask)',
   });
 
+export type Step = z.infer<typeof Step>;
+
 const LessonBase = z.object({
   id: Id,
   schema: z.literal(SCHEMA_VERSION),
@@ -102,19 +106,31 @@ const ScriptedLesson = LessonBase.extend({
   steps: z.array(Step).min(MIN_STEPS).max(MAX_STEPS),
 });
 
-const Control = z.object({
+/**
+ * One field of the "try your own input" form: which param it changes and its limits. For a
+ * number list, min and max apply to each number. `label` names the field on screen; without
+ * it the param's name is shown. An option of a choice is its value, or its value with the
+ * words the screen shows for it; without them the value is shown in capitals.
+ */
+export const Control = z.object({
   param: z.string().min(1),
   type: z.enum(['number', 'numberList', 'choice']).default('number'),
+  label: Text(MAX_LABEL).optional(),
   min: z.number().optional(),
   max: z.number().optional(),
   maxLength: z.number().int().positive().optional(),
-  options: z.array(z.string()).optional(),
+  options: z
+    .array(z.union([Text(MAX_LABEL), z.object({ value: Text(MAX_LABEL), label: Text(MAX_LABEL) })]))
+    .optional(),
 });
+
+export type Control = z.infer<typeof Control>;
 
 /**
  * A simulated lesson has no written steps: a simulator computes them from `params`.
- * Its predict questions are pinned to a step of the default input (`atStep`, counted
- * from 0) and are skipped once the learner changes the input.
+ * Each predict question is asked just before a step of the default input (`atStep`,
+ * counted from 0 in the simulator's steps): it is a step of its own, so the step it is
+ * pinned to reveals the answer. Questions are skipped once the learner changes the input.
  */
 const SimulatedLesson = LessonBase.extend({
   kind: z.literal('simulated'),
@@ -131,7 +147,31 @@ export const Lesson = z
   .superRefine((lesson, ctx) => {
     // Checked for drafts too: a broken control is a mistake at any stage.
     if (lesson.kind === 'simulated') {
+      const params = new Set<string>();
       lesson.controls.forEach((control, index) => {
+        if (params.has(control.param)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['controls', index, 'param'],
+            message: `another control already changes "${control.param}"`,
+          });
+        }
+        params.add(control.param);
+        const options = choiceOptions(control);
+        const repeats = (words: string[]) => new Set(words).size !== words.length;
+        if (repeats(options.map((option) => option.value))) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['controls', index, 'options'],
+            message: 'a choice must not list an option twice',
+          });
+        } else if (repeats(options.map((option) => option.label))) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['controls', index, 'options'],
+            message: 'two options of a choice must not show the same words',
+          });
+        }
         if (!Object.hasOwn(lesson.params, control.param)) {
           ctx.addIssue({
             code: 'custom',
@@ -146,6 +186,13 @@ export const Lesson = z
             message: 'min must not be greater than max',
           });
         }
+        if (control.type === 'choice' && (control.options ?? []).length < 2) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['controls', index, 'options'],
+            message: 'a choice needs at least two options',
+          });
+        }
       });
     }
 
@@ -156,6 +203,14 @@ export const Lesson = z
         code: 'custom',
         path: ['checkedAgainst'],
         message: 'a published lesson must name what it was checked against (at least 10 characters)',
+      });
+    }
+
+    if (lesson.kind === 'simulated' && lesson.controls.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['controls'],
+        message: 'a published simulated lesson needs at least one control, to try your own input',
       });
     }
 

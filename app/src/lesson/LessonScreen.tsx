@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import {
+  AccessibilityInfo,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { blocks } from '@/blocks';
+import { blocks, type BlockType } from '@/blocks';
 import { useReduceMotion } from '@/blocks/motion';
 import { makePlayerReducer, startPlayer } from '@/player/player';
 import { sceneAt } from '@/player/scene';
@@ -10,7 +18,9 @@ import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 import { Button } from '@/ui/Button';
 
-import type { ScriptedLesson } from './open';
+import { Controls } from './Controls';
+import { isDeepEqual } from './form';
+import type { PlayableLesson } from './open';
 import { Question } from './Question';
 
 /**
@@ -20,7 +30,7 @@ import { Question } from './Question';
 export const REPLAY_HOLD = 600;
 
 type LessonScreenProps = {
-  lesson: ScriptedLesson;
+  lesson: PlayableLesson;
   /** Done, at the end of the lesson. */
   onDone: () => void;
   /**
@@ -44,9 +54,75 @@ type LessonScreenProps = {
  * is computed from the lesson (player/scene.ts), and the blocks only animate towards it, so
  * Back, Replay and reduced motion never depend on what is on screen.
  */
-export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: LessonScreenProps) {
+export function LessonScreen(props: LessonScreenProps) {
+  // What the form was last run with. A changed input plays as the learner's own, and the
+  // preview hooks stay with the lesson file; the lesson's own input plays the lesson itself
+  // again. Each run is a fresh player, from the first step.
+  const [tried, setTried] = useState<{ own: PlayableLesson | null; run: number }>({
+    own: null,
+    run: 0,
+  });
+  const onTry = (lesson: PlayableLesson) => {
+    const { simulated } = lesson;
+    const unchanged =
+      simulated !== undefined && isDeepEqual(simulated.params, simulated.lessonParams);
+    setTried(({ run }) => ({ own: unchanged ? null : lesson, run: run + 1 }));
+  };
+
+  if (tried.own !== null) {
+    return (
+      <LessonPlayer
+        key={tried.run}
+        lesson={tried.own}
+        onDone={props.onDone}
+        onTry={onTry}
+        rerun
+        ownInput
+      />
+    );
+  }
+  return (
+    <LessonPlayer
+      key={tried.run}
+      {...props}
+      resumeAt={tried.run === 0 ? props.resumeAt : undefined}
+      rerun={tried.run > 0}
+      onTry={onTry}
+    />
+  );
+}
+
+type LessonPlayerProps = LessonScreenProps & {
+  /** Called with the lesson for the learner's own input (simulated lessons only). */
+  onTry: (lesson: PlayableLesson) => void;
+  /** The steps come from the learner's own input. */
+  ownInput?: boolean;
+  /** This player was started by the form. */
+  rerun?: boolean;
+};
+
+function LessonPlayer({
+  lesson,
+  onDone,
+  resumeAt,
+  onReplay,
+  onMove,
+  onTry,
+  ownInput = false,
+  rerun = false,
+}: LessonPlayerProps) {
   const theme = useTheme();
   const { steps } = lesson;
+  // Running an input mounts this player afresh, and focus would be left behind on the old
+  // page: move it to the title, so that the new run announces itself.
+  const title = useRef<React.ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    const node = title.current;
+    if (!rerun || node === null) return;
+    // react-native-web has no AccessibilityInfo focus: focus the element itself.
+    if (Platform.OS === 'web') (node as unknown as { focus: () => void }).focus();
+    else AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+  }, [rerun]);
   const reducer = useMemo(() => makePlayerReducer(steps), [steps]);
   const [player, dispatch] = useReducer(reducer, resumeAt, (step?: number) =>
     startPlayer(step === undefined ? 0 : Math.max(0, Math.min(step, steps.length - 1))),
@@ -119,26 +195,39 @@ export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: Les
         style={styles.screen}
         contentContainerStyle={styles.scroll}
         onContentSizeChange={revealReason}
+        // Else the first tap with the keyboard open only closes it, and "Run my input" is lost.
+        keyboardShouldPersistTaps="handled"
       >
         <View style={[styles.column, styles.content]}>
           <Progress
             label={player.finished ? 'Lesson complete' : `Step ${player.step + 1} of ${steps.length}`}
             share={player.finished ? 1 : (player.step + 1) / steps.length}
           />
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
+          <Text
+            ref={title}
+            accessibilityRole="header"
+            // Lets the web page focus it from code; it is not a tab stop.
+            {...(Platform.OS === 'web' ? { tabIndex: -1 as const } : null)}
+            style={[styles.title, { color: theme.text }]}
+          >
             {lesson.title}
           </Text>
+          {ownInput ? (
+            <Text style={[styles.own, { color: theme.textSecondary }]}>With your own input</Text>
+          ) : null}
           <View style={styles.blocks}>
             {lesson.scene.actors.map((actor) => {
               // openLesson lets through only lessons whose blocks are all built.
-              const Block = blocks[actor.type];
+              const Block = blocks[actor.type as BlockType];
               return Block === undefined ? null : (
                 <Block key={actor.id} state={scene[actor.id]} instant={rewound} />
               );
             })}
           </View>
           {/*
-            The only live region: it stays on screen, so a screen reader hears what changes in it.
+            The only live region: it stays on screen while the lesson plays, so a screen reader
+            hears what changes in it. Running an input mounts a new one, and focus moves to the
+            title instead.
             Without collapsable={false}, Android could flatten the view and its live region away.
           */}
           <View
@@ -148,7 +237,7 @@ export function LessonScreen({ lesson, onDone, resumeAt, onReplay, onMove }: Les
             style={styles.words}
           >
             {player.finished ? (
-              <LessonEnd lesson={lesson} />
+              <LessonEnd lesson={lesson} onTry={onTry} />
             ) : (
               <>
                 {step.say === undefined ? null : (
@@ -222,8 +311,17 @@ function Progress({ label, share }: { label: string; share: number }) {
   );
 }
 
-/** The end of a lesson: the common mistake and the recap (plan, section 2). */
-function LessonEnd({ lesson }: { lesson: ScriptedLesson }) {
+/**
+ * The end of a lesson: the common mistake and the recap (plan, section 2), then, for a
+ * simulated lesson with controls, "try your own input" (plan, section 5).
+ */
+function LessonEnd({
+  lesson,
+  onTry,
+}: {
+  lesson: PlayableLesson;
+  onTry: (lesson: PlayableLesson) => void;
+}) {
   const theme = useTheme();
   const card = [styles.card, { backgroundColor: theme.surface, borderColor: theme.divider }];
 
@@ -245,6 +343,9 @@ function LessonEnd({ lesson }: { lesson: ScriptedLesson }) {
           </Text>
         ))}
       </View>
+      {lesson.simulated === undefined || lesson.simulated.controls.length === 0 ? null : (
+        <Controls lesson={{ ...lesson, simulated: lesson.simulated }} onTry={onTry} />
+      )}
     </View>
   );
 }
@@ -260,6 +361,7 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 2 },
   progress: { fontSize: 13, fontVariant: ['tabular-nums'] },
   title: { fontSize: 30, fontWeight: '300', letterSpacing: -0.3 },
+  own: { fontSize: 15, marginTop: -10 },
   blocks: { gap: 20 },
   words: { gap: 16 },
   caption: { fontSize: 19, fontWeight: '300', lineHeight: 27 },
