@@ -1,0 +1,55 @@
+{
+  "id": "os-scheduling-round-robin",
+  "schema": 1,
+  "version": 1,
+  "minEngine": 4,
+  "status": "published",
+  "kind": "simulated",
+  "course": "os",
+  "title": "Round robin scheduling",
+  "summary": "Processes take turns on the CPU. Each runs for at most one time slice, then goes to the back of the queue if it is not done.",
+  "minutes": 5,
+  "prerequisites": [],
+  "checkedAgainst": "Hand-traced, and the simulator gives the same schedule. Round robin checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 7.7, and Bell, Operating Systems course notes (University of Illinois Chicago), section 6.3.4. Tie rule: an arrival joins ahead of the preempted process.",
+  "simulator": "cpuScheduling",
+  "params": { "policy": "rr", "arrivals": [0, 1, 4], "bursts": [5, 3, 4], "quantum": 2 },
+  "controls": [
+    { "param": "quantum", "label": "Time slice", "min": 1, "max": 10 },
+    { "param": "arrivals", "type": "numberList", "label": "Arrival times", "min": 0, "max": 20, "maxLength": 6 },
+    { "param": "bursts", "type": "numberList", "label": "Burst times (CPU time needed)", "min": 1, "max": 10, "maxLength": 6 }
+  ],
+  "questions": [
+    {
+      "atStep": 1,
+      "ask": {
+        "q": "P1 starts at 0 and needs 5 units of CPU time. The time slice is 2. What happens to P1 at time 2?",
+        "options": ["It keeps running until it finishes", "It goes to the back of the queue", "It goes to the front of the queue"],
+        "answer": 1,
+        "why": "Its slice is over and it still needs 3 units, so it waits behind the others for its next turn."
+      }
+    },
+    {
+      "atStep": 2,
+      "ask": {
+        "q": "P2 runs next. Its slice ends at 4 with work left, just as P3 arrives. Who joins the queue first?",
+        "options": ["P2, whose slice ended", "P3, the new arrival"],
+        "answer": 1,
+        "why": "Here, a process that arrives as a slice ends joins ahead of the one that was running. Some books do the opposite."
+      }
+    },
+    {
+      "atStep": 5,
+      "ask": {
+        "q": "P2 runs next, at 8. It needs only 1 more unit, but the slice is 2. When does it leave the CPU?",
+        "options": ["At 9", "At 10"],
+        "answer": 0,
+        "why": "A process that finishes early gives up the CPU at once. The rest of its slice is not used."
+      }
+    }
+  ],
+  "mistake": "A time slice is a limit, not a fixed length. A process that finishes early leaves at once, and the next one starts.",
+  "recap": [
+    "Each process runs for at most one time slice, then goes to the back of the queue if it is not done.",
+    "If the slice is longer than every burst, each process runs to its end in arrival order: first come, first served."
+  ]
+}

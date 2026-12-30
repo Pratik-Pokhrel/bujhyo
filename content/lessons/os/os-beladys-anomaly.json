@@ -1,0 +1,106 @@
+{
+  "id": "os-beladys-anomaly",
+  "schema": 1,
+  "version": 1,
+  "minEngine": 1,
+  "status": "published",
+  "kind": "scripted",
+  "course": "os",
+  "title": "Belady's anomaly",
+  "summary": "Under FIFO, giving a process more frames can cause more page faults, not fewer.",
+  "minutes": 5,
+  "prerequisites": ["os-page-replacement-fifo", "os-page-replacement-lru"],
+  "checkedAgainst": "Hand-traced, and both runs match the page replacement simulator. Checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 22.3, and Bell, Operating Systems course notes (University of Illinois Chicago), section 9.4. The requests are the classic pattern for this anomaly, renumbered, with one request added in front.",
+  "scene": {
+    "actors": [
+      { "id": "refs", "type": "tape", "label": "Pages requested", "items": [3, 1, 4, 2, 5, 1, 4, 3, 1, 4, 2, 5, 3] },
+      { "id": "f3", "type": "memoryGrid", "label": "FIFO with 3 frames", "slots": 3, "cells": [null, null, null] },
+      { "id": "f4", "type": "memoryGrid", "label": "FIFO with 4 frames", "slots": 4, "cells": [null, null, null, null] }
+    ]
+  },
+  "steps": [
+    {
+      "say": "The same requests run twice under FIFO: once with 3 frames, once with 4. You would expect more memory to mean fewer faults."
+    },
+    {
+      "say": "Pages 3, 1 and 4 fault in both runs and load in order. Faults so far: 3 and 3.",
+      "set": {
+        "refs": { "cursor": 2 },
+        "f3": { "cells": [3, 1, 4], "flash": [0, 1, 2] },
+        "f4": { "cells": [3, 1, 4, null], "flash": [0, 1, 2] }
+      }
+    },
+    {
+      "say": "Page 2 faults in both. With 3 frames the oldest page, 3, leaves; with 4 frames, page 2 takes the last free frame.",
+      "set": {
+        "refs": { "cursor": 3 },
+        "f3": { "cells": [2, 1, 4], "flash": [0] },
+        "f4": { "cells": [3, 1, 4, 2], "flash": [3] }
+      }
+    },
+    {
+      "say": "Page 5 faults in both. Each run evicts its oldest page: page 1 with 3 frames, page 3 with 4 frames.",
+      "set": {
+        "refs": { "cursor": 4 },
+        "f3": { "cells": [2, 5, 4], "flash": [1] },
+        "f4": { "cells": [5, 1, 4, 2], "flash": [0] }
+      }
+    },
+    {
+      "say": "Page 1 hits with 4 frames. With 3 frames it left a moment ago, so it faults, and page 4 leaves.",
+      "set": { "refs": { "cursor": 5 }, "f3": { "cells": [2, 5, 1], "flash": [2] } }
+    },
+    {
+      "say": "Page 4 also hits with 4 frames but faults with 3, and page 2 leaves. The bigger memory is ahead: 5 faults against 7.",
+      "set": { "refs": { "cursor": 6 }, "f3": { "cells": [4, 5, 1], "flash": [0] } }
+    },
+    {
+      "say": "Page 3 faults in both: page 5 leaves with 3 frames, page 1 with 4. Faults: 8 with 3 frames, 6 with 4.",
+      "set": {
+        "refs": { "cursor": 7 },
+        "f3": { "cells": [4, 3, 1], "flash": [1] },
+        "f4": { "cells": [5, 3, 4, 2], "flash": [1] }
+      }
+    },
+    {
+      "ask": {
+        "q": "Pages 1 and then 4 are requested next. Which run faults on them?",
+        "options": ["Only 3 frames", "Only 4 frames", "Both", "Neither"],
+        "answer": 1,
+        "why": "The 3 frames still hold pages 1 and 4. With 4 frames, page 1 has just left, and loading it pushes out page 4."
+      }
+    },
+    {
+      "say": "Both hit with 3 frames. With 4 frames, page 1 evicts page 4, then page 4 evicts page 2: 8 faults each.",
+      "set": { "refs": { "cursor": 9 }, "f4": { "cells": [5, 3, 1, 4], "flash": [2, 3] } }
+    },
+    {
+      "say": "Page 2 faults in both: page 1 leaves with 3 frames, page 5 with 4 frames. 9 faults each.",
+      "set": {
+        "refs": { "cursor": 10 },
+        "f3": { "cells": [4, 3, 2], "flash": [2] },
+        "f4": { "cells": [2, 3, 1, 4], "flash": [0] }
+      }
+    },
+    {
+      "say": "Page 5 faults in both: page 4 leaves with 3 frames, page 3 with 4 frames. 10 faults each.",
+      "set": {
+        "refs": { "cursor": 11 },
+        "f3": { "cells": [5, 3, 2], "flash": [0] },
+        "f4": { "cells": [2, 5, 1, 4], "flash": [1] }
+      }
+    },
+    {
+      "say": "Page 3 hits with 3 frames but faults with 4. Final count: 10 faults with 3 frames, 11 with 4.",
+      "set": { "refs": { "cursor": 12 }, "f4": { "cells": [2, 5, 3, 4], "flash": [2] } }
+    },
+    {
+      "say": "This is Belady's anomaly. The bigger memory evicted pages at different times, and here it lost pages just before they were needed."
+    }
+  ],
+  "mistake": "More frames do not always mean fewer faults. Under FIFO, some request lists fault more when memory grows.",
+  "recap": [
+    "Belady's anomaly: under FIFO, adding frames can increase the number of page faults.",
+    "LRU and optimal do not have this problem: with them, more frames never cause more faults."
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "os-page-replacement-lru",
+  "schema": 1,
+  "version": 1,
+  "minEngine": 4,
+  "status": "published",
+  "kind": "simulated",
+  "course": "os",
+  "title": "LRU page replacement",
+  "summary": "When memory is full, LRU removes the page that has gone unused for the longest time.",
+  "minutes": 5,
+  "prerequisites": ["os-page-replacement-fifo", "os-page-replacement-optimal"],
+  "checkedAgainst": "Hand-traced, and the simulator gives the same steps. LRU rule checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 22.5.",
+  "simulator": "pageReplacement",
+  "params": { "policy": "lru", "frames": 3, "refs": [7, 4, 9, 7, 6, 7, 4, 8, 7, 4] },
+  "controls": [
+    {
+      "param": "policy",
+      "type": "choice",
+      "label": "Policy",
+      "options": [
+        { "value": "fifo", "label": "FIFO" },
+        { "value": "lru", "label": "LRU" },
+        { "value": "opt", "label": "Optimal" }
+      ]
+    },
+    { "param": "frames", "label": "Frames", "min": 1, "max": 6 },
+    { "param": "refs", "type": "numberList", "label": "Pages requested", "min": 0, "max": 9, "maxLength": 12 }
+  ],
+  "questions": [
+    {
+      "atStep": 5,
+      "ask": {
+        "q": "Memory holds 7, 4 and 9, and page 6 arrives. Which page does LRU remove?",
+        "options": ["Page 4", "Page 7", "Page 9"],
+        "answer": 0,
+        "why": "Page 7 was loaded first, but it was just used again. Page 4 has gone unused the longest."
+      }
+    },
+    {
+      "atStep": 8,
+      "ask": {
+        "q": "Memory holds 7, 6 and 4, and page 8 arrives. Which page does LRU remove now?",
+        "options": ["Page 4", "Page 6", "Page 7"],
+        "answer": 1,
+        "why": "The last three requests were 6, 7 and 4, so page 6 has gone unused the longest."
+      }
+    }
+  ],
+  "mistake": "LRU looks at when each page was last used, not when it was loaded. A hit loads nothing, but it still counts as a use.",
+  "recap": [
+    "LRU evicts the page that has gone unused for the longest time.",
+    "On this lesson's ten requests, LRU faults 6 times, FIFO 7 times and optimal 5 times."
+  ]
+}
