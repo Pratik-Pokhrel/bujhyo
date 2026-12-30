@@ -3,7 +3,7 @@ import courses from '../../../../content/courses.json';
 import { buildContent } from '@/schema/build';
 
 import type { Disk } from '../disk.types';
-import { createContentStore, type StoreOptions } from '../store';
+import { createContentStore, type StarterPack, type StoreOptions } from '../store';
 
 // The app is type-checked without Node's types, so what the test uses of Node is typed here.
 const { createHash } = jest.requireActual<{
@@ -459,5 +459,216 @@ describe('open', () => {
     await store.open('os-b');
     await store.open('os-b');
     expect(world.asked).toEqual(['manifest.json', 'lessons/os-b.v1.json']);
+  });
+});
+
+describe('the starter pack', () => {
+  /** What the build puts in the app for these lessons (tools/build-content.mjs --starter). */
+  const pack = (...lessons: LessonFile[]): StarterPack => {
+    const { 'manifest.json': manifest, ...files } = publish(...lessons);
+    return { id: sha256(manifest), manifest: JSON.parse(manifest), files };
+  };
+
+  test('opens its lessons on a first start without a connection, writing nothing', async () => {
+    const { world, files, start } = setUp({ starter: pack(lesson('os-a'), lesson('os-b')) });
+    world.site = undefined;
+    expect(await title(start().open('os-b'))).toBe(fifo.title);
+    expect(world.asked).toEqual([]);
+    expect([...files.keys()]).toEqual([]);
+    // A damaged copy on the device does not hide the one in the app.
+    files.set('os-a.v1.json', 'broken');
+    expect(await title(start().open('os-a'))).toBe(fifo.title);
+  });
+
+  test('a refresh downloads only what changed since the app was built', async () => {
+    const starter = pack(lesson('os-a'), lesson('os-b', { title: 'Old' }), lesson('os-c'));
+    const { world, files, start } = setUp({ starter });
+    world.site = publish(
+      lesson('os-a'),
+      lesson('os-b', { title: 'New', version: 2 }),
+      lesson('os-d'),
+    );
+    const store = start();
+    expect(await store.refresh()).toEqual({ ok: true, failed: [] });
+    expect(world.asked).toEqual([
+      'manifest.json',
+      'lessons/os-b.v2.json',
+      'lessons/os-d.v1.json',
+    ]);
+    expect(await title(store.open('os-b'))).toBe('New');
+    // Withdrawn since: gone here too.
+    expect(await store.open('os-c')).toEqual({ kind: 'missing' });
+    expect(JSON.parse(files.get('library.json') as string).starter).toBe(starter.id);
+
+    // The same app, started again offline.
+    world.site = undefined;
+    const next = start();
+    expect(await title(next.open('os-a'))).toBe(fifo.title);
+    expect(await next.open('os-c')).toEqual({ kind: 'unavailable', reason: 'unreachable' });
+  });
+
+  test('does not replace newer saved lessons, also after an app update', async () => {
+    const { world, start } = setUp({ starter: pack(lesson('os-a', { title: 'Old' })) });
+    world.site = publish(lesson('os-a', { title: 'New', version: 2 }));
+    await start().refresh();
+    world.site = undefined;
+    expect(await title(start().open('os-a'))).toBe('New');
+    const updated = pack(lesson('os-a', { title: 'Old' }), lesson('os-b'));
+    expect(await title(start({ starter: updated }).open('os-a'))).toBe('New');
+    const newer = pack(lesson('os-a', { title: 'Newest', version: 3 }));
+    expect(await title(start({ starter: newer }).open('os-a'))).toBe('Newest');
+  });
+
+  test('a listed version that needs a newer app does not hide the one in the pack', async () => {
+    const { world, start } = setUp({ starter: pack(lesson('os-b')), engine: 2 });
+    world.site = publish(lesson('os-a', { title: 'New', version: 2, minEngine: 4 }));
+    await start().refresh();
+
+    const updated = { starter: pack(lesson('os-a', { title: 'Old' })), engine: 3 };
+    const online = world.site;
+    world.site = undefined;
+    expect(await title(start(updated).open('os-a'))).toBe('Old');
+
+    world.site = online;
+    const store = start(updated);
+    expect(await store.refresh()).toEqual({ ok: true, failed: [] });
+    expect(await title(store.open('os-a'))).toBe('Old');
+    world.site = undefined;
+    expect(await title(start(updated).open('os-a'))).toBe('Old');
+  });
+
+  test('a saved copy that needs a newer app gives way to the pack', async () => {
+    const { world, start } = setUp({ starter: pack(lesson('os-b')) });
+    world.site = publish(lesson('os-a', { title: 'New', version: 2, minEngine: 4 }));
+    await start({ engine: 4 }).refresh();
+    world.site = undefined;
+    // An older app installed again: the file is on the device, but it cannot run it.
+    const older = { starter: pack(lesson('os-a', { title: 'Old' })), engine: 3 };
+    expect(await title(start(older).open('os-a'))).toBe('Old');
+  });
+
+  test('a listed version that was never downloaded does not hide the one in the pack', async () => {
+    const { world, start } = setUp({ starter: pack(lesson('os-b')) });
+    const site = publish(lesson('os-a', { title: 'New', version: 2 }));
+    world.site = { 'manifest.json': site['manifest.json'] };
+    expect(await start().refresh()).toEqual({ ok: true, failed: ['os-a'] });
+
+    const updated = { starter: pack(lesson('os-a', { title: 'Old' })) };
+    world.site = undefined;
+    expect(await title(start(updated).open('os-a'))).toBe('Old');
+
+    world.site = site;
+    const store = start(updated);
+    expect(await store.refresh()).toEqual({ ok: true, failed: [] });
+    expect(await title(store.open('os-a'))).toBe('New');
+  });
+
+  test('stands in when the saved list is damaged', async () => {
+    const { world, files, start } = setUp({ starter: pack(lesson('os-a')) });
+    files.set('library.json', '{"courses":');
+    world.site = undefined;
+    expect(await title(start().open('os-a'))).toBe(fifo.title);
+  });
+
+  test('a saved list that cannot be read for once is not overwritten', async () => {
+    const { world, disk, start } = setUp({ starter: pack(lesson('os-a')) });
+    world.site = publish(lesson('os-a'), lesson('os-b'));
+    await start().refresh();
+    world.site = undefined;
+    const read: Disk['read'] = async (name, fingerprint) => {
+      if (name === 'library.json') throw new Error('unreadable');
+      return disk.read(name, fingerprint);
+    };
+    expect(await title(start({ disk: { ...disk, read } }).open('os-a'))).toBe(fifo.title);
+    expect(await title(start().open('os-b'))).toBe(fifo.title);
+  });
+
+  test('an app update while offline brings what its pack has that is newer', async () => {
+    const { world, start } = setUp({
+      starter: pack(lesson('os-a', { title: 'Old' })),
+      engine: 2,
+    });
+    const later = lesson('os-later', { minEngine: 3 });
+    world.site = publish(lesson('os-a', { title: 'Old' }), later);
+    await start().refresh();
+
+    world.site = undefined;
+    const updated = start({
+      starter: pack(lesson('os-a', { title: 'New', version: 2 }), later, lesson('os-added')),
+      engine: 3,
+    });
+    expect(await title(updated.open('os-added'))).toBe(fifo.title);
+    // Listed by the older app, which could not use it.
+    expect(await title(updated.open('os-later'))).toBe(fifo.title);
+    expect(await title(updated.open('os-a'))).toBe('New');
+  });
+
+  test('a listed version whose file is lost gives way to the older one in the pack', async () => {
+    const { world, files, start } = setUp({ starter: pack(lesson('os-a', { title: 'Old' })) });
+    const site = publish(lesson('os-a', { title: 'New', version: 2 }));
+    world.site = site;
+    await start().refresh();
+    files.set('os-a.v2.json', 'broken');
+
+    world.site = undefined;
+    expect(await title(start().open('os-a'))).toBe('Old');
+    // The newer version comes first as soon as it can be had.
+    world.site = site;
+    expect(await title(start().open('os-a'))).toBe('New');
+
+    // The site answers, but the file is gone from it.
+    files.set('os-a.v2.json', 'broken');
+    world.site = { 'manifest.json': site['manifest.json'] };
+    expect(await title(start().open('os-a'))).toBe('Old');
+    // The list now names the pack's version; the next refresh brings the newer one back.
+    world.site = site;
+    const store = start();
+    await store.refresh();
+    expect(await title(store.open('os-a'))).toBe('New');
+  });
+
+  test.each<[string, () => Site]>([
+    [
+      'needs a newer app',
+      () => publish(lesson('os-a', { version: 3, minEngine: 4 }), lesson('os-b')),
+    ],
+    [
+      'this app cannot read',
+      () => {
+        const site = publish(lesson('os-a', { version: 3 }), lesson('os-b'));
+        const manifest = JSON.parse(site['manifest.json']);
+        manifest.lessons[0].minutes = 'five';
+        return { ...site, 'manifest.json': JSON.stringify(manifest) };
+      },
+    ],
+  ])('a lost file, and the site has a version that %s: the pack’s plays', async (_, later) => {
+    const starter = pack(lesson('os-a', { title: 'Old' }), lesson('os-b'));
+    const { world, files, start } = setUp({ starter, engine: 3 });
+    world.site = publish(lesson('os-a', { title: 'New', version: 2 }), lesson('os-b'));
+    await start().refresh();
+    files.set('os-a.v2.json', 'broken');
+
+    world.site = later();
+    const store = start();
+    expect(await title(store.open('os-a'))).toBe('Old');
+    expect(await store.refresh()).toEqual({ ok: true, failed: [] });
+    const { lessons } = JSON.parse(files.get('library.json') as string);
+    expect(lessons).toContainEqual(expect.objectContaining({ id: 'os-a', version: 1 }));
+    world.site = undefined;
+    expect(await title(start().open('os-a'))).toBe('Old');
+  });
+
+  test('on a full device its lessons still open, offline and online', async () => {
+    const full = async () => Promise.reject(new Error('no space left on device'));
+    const { world, disk, start } = setUp({ starter: pack(lesson('os-a')) });
+    const app = () => start({ disk: { ...disk, save: full } });
+    world.site = undefined;
+    expect(await title(app().open('os-a'))).toBe(fifo.title);
+
+    world.site = publish(lesson('os-a'));
+    const online = app();
+    expect(await online.refresh()).toEqual({ ok: true, failed: [] });
+    expect(await title(online.open('os-a'))).toBe(fifo.title);
+    expect(world.asked).toEqual(['manifest.json']);
   });
 });

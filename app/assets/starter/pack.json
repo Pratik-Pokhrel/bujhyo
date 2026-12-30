@@ -1,0 +1,99 @@
+{
+  "id": "7a0f2a38413d846f3018ce1a34bae227caae55fb539a8211ebea0304b3667724",
+  "manifest": {
+    "schema": 1,
+    "courses": [
+      {
+        "id": "os",
+        "title": "Operating systems"
+      }
+    ],
+    "lessons": [
+      {
+        "id": "os-beladys-anomaly",
+        "course": "os",
+        "title": "Belady's anomaly",
+        "summary": "Under FIFO, giving a process more frames can cause more page faults, not fewer.",
+        "minutes": 5,
+        "kind": "scripted",
+        "version": 1,
+        "minEngine": 1,
+        "prerequisites": [
+          "os-page-replacement-fifo",
+          "os-page-replacement-lru"
+        ],
+        "file": "lessons/os-beladys-anomaly.v1.json",
+        "bytes": 3801,
+        "sha256": "e3cdd1f178dfc96f0042788e6153651d4959ce5e3b4a3b101501175ea3e6d56c"
+      },
+      {
+        "id": "os-page-replacement-fifo",
+        "course": "os",
+        "title": "FIFO page replacement",
+        "summary": "When memory is full, FIFO removes the page that arrived first.",
+        "minutes": 4,
+        "kind": "scripted",
+        "version": 1,
+        "minEngine": 1,
+        "prerequisites": [],
+        "file": "lessons/os-page-replacement-fifo.v1.json",
+        "bytes": 2052,
+        "sha256": "60ccc3c38d424c65137a7eaed4c5c6eec162c922a74b790c5a10be15a1ece020"
+      },
+      {
+        "id": "os-page-replacement-lru",
+        "course": "os",
+        "title": "LRU page replacement",
+        "summary": "When memory is full, LRU removes the page that has gone unused for the longest time.",
+        "minutes": 5,
+        "kind": "simulated",
+        "version": 1,
+        "minEngine": 4,
+        "prerequisites": [
+          "os-page-replacement-fifo",
+          "os-page-replacement-optimal"
+        ],
+        "file": "lessons/os-page-replacement-lru.v1.json",
+        "bytes": 1713,
+        "sha256": "cb9f2b7c46a3ae052fb692ae6aabb2144a029fc727bb1d8eacd2b7fd5d171a30"
+      },
+      {
+        "id": "os-page-replacement-optimal",
+        "course": "os",
+        "title": "Optimal page replacement",
+        "summary": "When memory is full, optimal replacement evicts the page whose next use is farthest in the future.",
+        "minutes": 4,
+        "kind": "scripted",
+        "version": 1,
+        "minEngine": 1,
+        "prerequisites": [
+          "os-page-replacement-fifo"
+        ],
+        "file": "lessons/os-page-replacement-optimal.v1.json",
+        "bytes": 2925,
+        "sha256": "07c0587724b9ad2bf0a58fa489024f7aff5102bad3044105bd05b40e62582c36"
+      },
+      {
+        "id": "os-scheduling-round-robin",
+        "course": "os",
+        "title": "Round robin scheduling",
+        "summary": "Processes take turns on the CPU. Each runs for at most one time slice, then goes to the back of the queue if it is not done.",
+        "minutes": 5,
+        "kind": "simulated",
+        "version": 1,
+        "minEngine": 4,
+        "prerequisites": [],
+        "file": "lessons/os-scheduling-round-robin.v1.json",
+        "bytes": 2325,
+        "sha256": "7175ade4197841bfd5fa71898f1831f4e4b0ed8519a5e5d717b705dc23f4c75a"
+      }
+    ]
+  },
+  "files": {
+    "lessons/os-beladys-anomaly.v1.json": "{\"checkedAgainst\":\"Hand-traced, and both runs match the page replacement simulator. Checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 22.3, and Bell, Operating Systems course notes (University of Illinois Chicago), section 9.4. The requests are the classic pattern for this anomaly, renumbered, with one request added in front.\",\"course\":\"os\",\"id\":\"os-beladys-anomaly\",\"kind\":\"scripted\",\"minEngine\":1,\"minutes\":5,\"mistake\":\"More frames do not always mean fewer faults. Under FIFO, some request lists fault more when memory grows.\",\"prerequisites\":[\"os-page-replacement-fifo\",\"os-page-replacement-lru\"],\"recap\":[\"Belady's anomaly: under FIFO, adding frames can increase the number of page faults.\",\"LRU and optimal do not have this problem: with them, more frames never cause more faults.\"],\"scene\":{\"actors\":[{\"id\":\"refs\",\"items\":[3,1,4,2,5,1,4,3,1,4,2,5,3],\"label\":\"Pages requested\",\"type\":\"tape\"},{\"cells\":[null,null,null],\"id\":\"f3\",\"label\":\"FIFO with 3 frames\",\"slots\":3,\"type\":\"memoryGrid\"},{\"cells\":[null,null,null,null],\"id\":\"f4\",\"label\":\"FIFO with 4 frames\",\"slots\":4,\"type\":\"memoryGrid\"}]},\"schema\":1,\"status\":\"published\",\"steps\":[{\"say\":\"The same requests run twice under FIFO: once with 3 frames, once with 4. You would expect more memory to mean fewer faults.\"},{\"say\":\"Pages 3, 1 and 4 fault in both runs and load in order. Faults so far: 3 and 3.\",\"set\":{\"f3\":{\"cells\":[3,1,4],\"flash\":[0,1,2]},\"f4\":{\"cells\":[3,1,4,null],\"flash\":[0,1,2]},\"refs\":{\"cursor\":2}}},{\"say\":\"Page 2 faults in both. With 3 frames the oldest page, 3, leaves; with 4 frames, page 2 takes the last free frame.\",\"set\":{\"f3\":{\"cells\":[2,1,4],\"flash\":[0]},\"f4\":{\"cells\":[3,1,4,2],\"flash\":[3]},\"refs\":{\"cursor\":3}}},{\"say\":\"Page 5 faults in both. Each run evicts its oldest page: page 1 with 3 frames, page 3 with 4 frames.\",\"set\":{\"f3\":{\"cells\":[2,5,4],\"flash\":[1]},\"f4\":{\"cells\":[5,1,4,2],\"flash\":[0]},\"refs\":{\"cursor\":4}}},{\"say\":\"Page 1 hits with 4 frames. With 3 frames it left a moment ago, so it faults, and page 4 leaves.\",\"set\":{\"f3\":{\"cells\":[2,5,1],\"flash\":[2]},\"refs\":{\"cursor\":5}}},{\"say\":\"Page 4 also hits with 4 frames but faults with 3, and page 2 leaves. The bigger memory is ahead: 5 faults against 7.\",\"set\":{\"f3\":{\"cells\":[4,5,1],\"flash\":[0]},\"refs\":{\"cursor\":6}}},{\"say\":\"Page 3 faults in both: page 5 leaves with 3 frames, page 1 with 4. Faults: 8 with 3 frames, 6 with 4.\",\"set\":{\"f3\":{\"cells\":[4,3,1],\"flash\":[1]},\"f4\":{\"cells\":[5,3,4,2],\"flash\":[1]},\"refs\":{\"cursor\":7}}},{\"ask\":{\"answer\":1,\"options\":[\"Only 3 frames\",\"Only 4 frames\",\"Both\",\"Neither\"],\"q\":\"Pages 1 and then 4 are requested next. Which run faults on them?\",\"why\":\"The 3 frames still hold pages 1 and 4. With 4 frames, page 1 has just left, and loading it pushes out page 4.\"}},{\"say\":\"Both hit with 3 frames. With 4 frames, page 1 evicts page 4, then page 4 evicts page 2: 8 faults each.\",\"set\":{\"f4\":{\"cells\":[5,3,1,4],\"flash\":[2,3]},\"refs\":{\"cursor\":9}}},{\"say\":\"Page 2 faults in both: page 1 leaves with 3 frames, page 5 with 4 frames. 9 faults each.\",\"set\":{\"f3\":{\"cells\":[4,3,2],\"flash\":[2]},\"f4\":{\"cells\":[2,3,1,4],\"flash\":[0]},\"refs\":{\"cursor\":10}}},{\"say\":\"Page 5 faults in both: page 4 leaves with 3 frames, page 3 with 4 frames. 10 faults each.\",\"set\":{\"f3\":{\"cells\":[5,3,2],\"flash\":[0]},\"f4\":{\"cells\":[2,5,1,4],\"flash\":[1]},\"refs\":{\"cursor\":11}}},{\"say\":\"Page 3 hits with 3 frames but faults with 4. Final count: 10 faults with 3 frames, 11 with 4.\",\"set\":{\"f4\":{\"cells\":[2,5,3,4],\"flash\":[2]},\"refs\":{\"cursor\":12}}},{\"say\":\"This is Belady's anomaly. The bigger memory evicted pages at different times, and here it lost pages just before they were needed.\"}],\"summary\":\"Under FIFO, giving a process more frames can cause more page faults, not fewer.\",\"title\":\"Belady's anomaly\",\"version\":1}",
+    "lessons/os-page-replacement-fifo.v1.json": "{\"checkedAgainst\":\"Hand-traced. FIFO rule checked against Silberschatz, Galvin and Gagne, Operating System Concepts, 10th ed., section 10.4.2.\",\"course\":\"os\",\"id\":\"os-page-replacement-fifo\",\"kind\":\"scripted\",\"minEngine\":1,\"minutes\":4,\"mistake\":\"FIFO removes the page that arrived first, not the page that was used least recently.\",\"prerequisites\":[],\"recap\":[\"A page fault happens when the requested page is not in memory.\",\"FIFO evicts the oldest arrival, however recently it was used.\"],\"scene\":{\"actors\":[{\"id\":\"refs\",\"items\":[5,2,4,1,2,6,2],\"label\":\"Pages requested\",\"type\":\"tape\"},{\"id\":\"frames\",\"label\":\"Memory (3 frames)\",\"slots\":3,\"type\":\"memoryGrid\"}]},\"schema\":1,\"status\":\"published\",\"steps\":[{\"say\":\"Memory has three empty frames. Pages are requested one at a time, from left to right.\",\"set\":{\"frames\":{\"cells\":[null,null,null]},\"refs\":{\"cursor\":0}}},{\"say\":\"Page 5 is not in memory. That is a page fault, so it is loaded into a free frame.\",\"set\":{\"frames\":{\"cells\":[5,null,null],\"flash\":[0]}}},{\"say\":\"Pages 2 and 4 also fault, and fill the two remaining frames.\",\"set\":{\"frames\":{\"cells\":[5,2,4],\"flash\":[1,2]},\"refs\":{\"cursor\":2}}},{\"ask\":{\"answer\":2,\"options\":[\"Page 2\",\"Page 4\",\"Page 5\"],\"q\":\"Memory is full and page 1 arrives. Which page has to leave?\",\"why\":\"Page 5 arrived first, and FIFO removes the oldest arrival.\"}},{\"say\":\"Page 1 replaces page 5, the oldest arrival.\",\"set\":{\"frames\":{\"cells\":[1,2,4],\"flash\":[0]},\"refs\":{\"cursor\":3}}},{\"say\":\"Page 2 is already in memory, so this is a hit. Nothing is loaded.\",\"set\":{\"frames\":{\"cells\":[1,2,4],\"flash\":[]},\"refs\":{\"cursor\":4}}},{\"say\":\"Page 6 faults. Page 2 is now the oldest arrival, so it leaves, even though it was just used.\",\"set\":{\"frames\":{\"cells\":[1,6,4],\"flash\":[1]},\"refs\":{\"cursor\":5}}},{\"say\":\"Page 2 is needed again and faults, replacing page 4. Seven requests, six faults.\",\"set\":{\"frames\":{\"cells\":[1,6,2],\"flash\":[2]},\"refs\":{\"cursor\":6}}}],\"summary\":\"When memory is full, FIFO removes the page that arrived first.\",\"title\":\"FIFO page replacement\",\"version\":1}",
+    "lessons/os-page-replacement-lru.v1.json": "{\"checkedAgainst\":\"Hand-traced, and the simulator gives the same steps. LRU rule checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 22.5.\",\"controls\":[{\"label\":\"Policy\",\"options\":[{\"label\":\"FIFO\",\"value\":\"fifo\"},{\"label\":\"LRU\",\"value\":\"lru\"},{\"label\":\"Optimal\",\"value\":\"opt\"}],\"param\":\"policy\",\"type\":\"choice\"},{\"label\":\"Frames\",\"max\":6,\"min\":1,\"param\":\"frames\"},{\"label\":\"Pages requested\",\"max\":9,\"maxLength\":12,\"min\":0,\"param\":\"refs\",\"type\":\"numberList\"}],\"course\":\"os\",\"id\":\"os-page-replacement-lru\",\"kind\":\"simulated\",\"minEngine\":4,\"minutes\":5,\"mistake\":\"LRU looks at when each page was last used, not when it was loaded. A hit loads nothing, but it still counts as a use.\",\"params\":{\"frames\":3,\"policy\":\"lru\",\"refs\":[7,4,9,7,6,7,4,8,7,4]},\"prerequisites\":[\"os-page-replacement-fifo\",\"os-page-replacement-optimal\"],\"questions\":[{\"ask\":{\"answer\":0,\"options\":[\"Page 4\",\"Page 7\",\"Page 9\"],\"q\":\"Memory holds 7, 4 and 9, and page 6 arrives. Which page does LRU remove?\",\"why\":\"Page 7 was loaded first, but it was just used again. Page 4 has gone unused the longest.\"},\"atStep\":5},{\"ask\":{\"answer\":1,\"options\":[\"Page 4\",\"Page 6\",\"Page 7\"],\"q\":\"Memory holds 7, 6 and 4, and page 8 arrives. Which page does LRU remove now?\",\"why\":\"The last three requests were 6, 7 and 4, so page 6 has gone unused the longest.\"},\"atStep\":8}],\"recap\":[\"LRU evicts the page that has gone unused for the longest time.\",\"On this lesson's ten requests, LRU faults 6 times, FIFO 7 times and optimal 5 times.\"],\"schema\":1,\"simulator\":\"pageReplacement\",\"status\":\"published\",\"summary\":\"When memory is full, LRU removes the page that has gone unused for the longest time.\",\"title\":\"LRU page replacement\",\"version\":1}",
+    "lessons/os-page-replacement-optimal.v1.json": "{\"checkedAgainst\":\"Hand-traced and run through the page replacement simulator. Optimal rule checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 22.2.\",\"course\":\"os\",\"id\":\"os-page-replacement-optimal\",\"kind\":\"scripted\",\"minEngine\":1,\"minutes\":4,\"mistake\":\"Optimal looks forward at the next use of each page, not back at its last use. Looking back is a different policy, LRU.\",\"prerequisites\":[\"os-page-replacement-fifo\"],\"recap\":[\"Optimal evicts the page whose next use is farthest away, or a page never used again.\",\"It needs future requests, so it is a benchmark for real policies, not one itself.\"],\"scene\":{\"actors\":[{\"id\":\"refs\",\"items\":[4,1,6,2,1,6,3,4,1,6],\"label\":\"Pages requested\",\"type\":\"tape\"},{\"cells\":[null,null,null],\"id\":\"frames\",\"label\":\"Memory (3 frames)\",\"slots\":3,\"type\":\"memoryGrid\"}]},\"schema\":1,\"status\":\"published\",\"steps\":[{\"say\":\"Optimal replacement looks ahead at the requests to come. When memory is full, it evicts the page whose next use is farthest away.\"},{\"say\":\"Request 1, page 4, is not in memory: a page fault. It is loaded into the free frame in slot 1.\",\"set\":{\"frames\":{\"cells\":[4,null,null],\"flash\":[0]},\"refs\":{\"cursor\":0}}},{\"say\":\"Pages 1 and 6 also fault and fill slots 2 and 3. Memory is now full.\",\"set\":{\"frames\":{\"cells\":[4,1,6],\"flash\":[1,2]},\"refs\":{\"cursor\":2}}},{\"ask\":{\"answer\":1,\"options\":[\"Page 1\",\"Page 4\",\"Page 6\"],\"q\":\"Request 4, page 2, faults. Look at the requests still to come. Which page should leave?\",\"why\":\"Page 4 is next needed at request 8. Pages 1 and 6 are needed sooner, at requests 5 and 6.\"},\"set\":{\"refs\":{\"cursor\":3}}},{\"say\":\"Page 2 replaces page 4, the page needed farthest in the future. Pages 1 and 6 stay, because they are needed next.\",\"set\":{\"frames\":{\"cells\":[2,1,6],\"flash\":[0]}}},{\"say\":\"Requests 5 and 6, pages 1 and 6, are both hits. Keeping them paid off at once.\",\"set\":{\"refs\":{\"cursor\":5}}},{\"ask\":{\"answer\":1,\"options\":[\"Page 1\",\"Page 2\",\"Page 6\"],\"q\":\"Request 7, page 3, faults. Memory holds 2, 1 and 6. Which page should leave now?\",\"why\":\"Page 2 is never requested again, so removing it costs nothing later. Pages 1 and 6 are still needed.\"},\"set\":{\"refs\":{\"cursor\":6}}},{\"say\":\"Page 3 replaces page 2. A page that is never used again is the best possible victim.\",\"set\":{\"frames\":{\"cells\":[3,1,6],\"flash\":[0]}}},{\"say\":\"Request 8, page 4, faults. Page 3 is never used again, so it leaves, and pages 1 and 6 stay.\",\"set\":{\"frames\":{\"cells\":[4,1,6],\"flash\":[0]},\"refs\":{\"cursor\":7}}},{\"say\":\"Pages 1 and 6 hit again: ten requests, six faults. FIFO would fault eight times on the same requests.\",\"set\":{\"refs\":{\"cursor\":9}}},{\"say\":\"A real system cannot see future requests, so optimal cannot be built. It is the yardstick: no policy faults less.\"}],\"summary\":\"When memory is full, optimal replacement evicts the page whose next use is farthest in the future.\",\"title\":\"Optimal page replacement\",\"version\":1}",
+    "lessons/os-scheduling-round-robin.v1.json": "{\"checkedAgainst\":\"Hand-traced, and the simulator gives the same schedule. Round robin checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 7.7, and Bell, Operating Systems course notes (University of Illinois Chicago), section 6.3.4. Tie rule: an arrival joins ahead of the preempted process.\",\"controls\":[{\"label\":\"Time slice\",\"max\":10,\"min\":1,\"param\":\"quantum\"},{\"label\":\"Arrival times\",\"max\":20,\"maxLength\":6,\"min\":0,\"param\":\"arrivals\",\"type\":\"numberList\"},{\"label\":\"Burst times (CPU time needed)\",\"max\":10,\"maxLength\":6,\"min\":1,\"param\":\"bursts\",\"type\":\"numberList\"}],\"course\":\"os\",\"id\":\"os-scheduling-round-robin\",\"kind\":\"simulated\",\"minEngine\":4,\"minutes\":5,\"mistake\":\"A time slice is a limit, not a fixed length. A process that finishes early leaves at once, and the next one starts.\",\"params\":{\"arrivals\":[0,1,4],\"bursts\":[5,3,4],\"policy\":\"rr\",\"quantum\":2},\"prerequisites\":[],\"questions\":[{\"ask\":{\"answer\":1,\"options\":[\"It keeps running until it finishes\",\"It goes to the back of the queue\",\"It goes to the front of the queue\"],\"q\":\"P1 starts at 0 and needs 5 units of CPU time. The time slice is 2. What happens to P1 at time 2?\",\"why\":\"Its slice is over and it still needs 3 units, so it waits behind the others for its next turn.\"},\"atStep\":1},{\"ask\":{\"answer\":1,\"options\":[\"P2, whose slice ended\",\"P3, the new arrival\"],\"q\":\"P2 runs next. Its slice ends at 4 with work left, just as P3 arrives. Who joins the queue first?\",\"why\":\"Here, a process that arrives as a slice ends joins ahead of the one that was running. Some books do the opposite.\"},\"atStep\":2},{\"ask\":{\"answer\":0,\"options\":[\"At 9\",\"At 10\"],\"q\":\"P2 runs next, at 8. It needs only 1 more unit, but the slice is 2. When does it leave the CPU?\",\"why\":\"A process that finishes early gives up the CPU at once. The rest of its slice is not used.\"},\"atStep\":5}],\"recap\":[\"Each process runs for at most one time slice, then goes to the back of the queue if it is not done.\",\"If the slice is longer than every burst, each process runs to its end in arrival order: first come, first served.\"],\"schema\":1,\"simulator\":\"cpuScheduling\",\"status\":\"published\",\"summary\":\"Processes take turns on the CPU. Each runs for at most one time slice, then goes to the back of the queue if it is not done.\",\"title\":\"Round robin scheduling\",\"version\":1}"
+  }
+}

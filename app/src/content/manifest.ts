@@ -78,13 +78,19 @@ function readJson(text: string): unknown {
 /** The published list, or undefined when the text is not one (a Wi-Fi login page, for example). */
 export const readManifest = (text: string): Published | undefined => readList(readJson(text));
 
-/** The list this device last saved, and when it asked the site for it (ms since 1970). */
-export type Library = Manifest & { checkedAt: number };
+/**
+ * The list of lessons on this device. `checkedAt`: when the site was asked for it (ms since
+ * 1970); null only in memory, for a list that came with the app. `starter`: the id of the pack
+ * in the app that last fetched the list.
+ */
+export type Library = Manifest & { checkedAt: number | null; starter?: string };
+
+const Saved = z.object({ checkedAt: z.number(), starter: z.string().optional() });
 
 export function readLibrary(text: string): Library | undefined {
   const data = readJson(text);
   const list = readList(data);
-  const checked = z.object({ checkedAt: z.number() }).safeParse(data);
-  if (!list || !checked.success) return undefined;
-  return { courses: list.courses, lessons: list.lessons, checkedAt: checked.data.checkedAt };
+  const own = Saved.safeParse(data);
+  if (!list || !own.success) return undefined;
+  return { courses: list.courses, lessons: list.lessons, ...own.data };
 }

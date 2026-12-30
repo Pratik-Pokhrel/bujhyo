@@ -33,6 +33,7 @@ npm run typecheck                               # TypeScript check
 npm run check:content                           # check every lesson file
 npm run test:tools                              # tests for the content build and preview server scripts
 npm run build:content                           # check the lessons and write content/dist
+npm run build:starter                           # put the published lessons in the Android app (before building it)
 npm run check:content -- --history origin/main  # also check published lessons kept their content
 npx expo install --check                        # after changing packages: compare them with Expo SDK 58
 ```
@@ -51,4 +52,4 @@ Published builds contain no preview code.
 
 Code: [MIT](LICENSE).
 
-Lessons (`content/`): [CC BY-SA 4.0](content/LICENSE).
+Lessons (`content/`, and their copy in `app/assets/starter/`): [CC BY-SA 4.0](content/LICENSE).

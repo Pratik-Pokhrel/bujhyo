@@ -12,6 +12,7 @@
     "test:tools": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.test.mjs ../tools/preview-server.test.mjs",
     "check:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs --check",
     "build:content": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs",
+    "build:starter": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/build-content.mjs --starter",
     "preview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../tools/preview-server.mjs"
   },
   "jest": {

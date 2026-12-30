@@ -7,6 +7,7 @@ import {
   readManifest,
   type Library,
   type ListedLesson,
+  type Manifest,
   type Published,
 } from './manifest';
 import type { Network } from './network';
@@ -26,7 +27,10 @@ import type { Network } from './network';
 export type Failure = 'unreachable' | 'damaged' | 'storage';
 
 export type LessonAnswer =
-  /** The lesson file, checked against its fingerprint but not yet against the lesson rules. */
+  /**
+   * The lesson file, not yet checked against the lesson rules. A downloaded or saved one has
+   * had its fingerprint checked; one from the pack is not checked on the device.
+   */
   | { kind: 'file'; data: unknown }
   /** No published lesson has the id. */
   | { kind: 'missing' }
@@ -40,17 +44,29 @@ export type RefreshResult =
   | { ok: false; reason: Failure };
 
 export type ContentStore = {
-  /** The lesson with this id: the saved copy, or else downloaded now. Never rejects. */
+  /**
+   * The lesson with this id: the saved copy, or else the pack's, or else one downloaded now.
+   * When a listed lesson cannot be had or run that way, the pack's version, even an older one.
+   * Never rejects.
+   */
   open(id: string): Promise<LessonAnswer>;
   /** Fetches the published list and what is new in it. Never rejects. */
   refresh(): Promise<RefreshResult>;
 };
+
+/**
+ * Lessons that come with the app: the published list, and the text of each file in it. They are
+ * read from inside the app and never copied to the device. `id` changes when the list does.
+ */
+export type StarterPack = { id: string; manifest: unknown; files: Record<string, string> };
 
 export type StoreOptions = {
   disk: Disk;
   network: Network;
   /** Whether refresh() downloads every lesson, or only the list. */
   keepsAll: boolean;
+  /** Lessons inside the app, used where the device has no copy of its own. */
+  starter?: StarterPack;
   engine?: number;
   now?: () => number;
 };
@@ -72,6 +88,7 @@ export function createContentStore({
   disk,
   network,
   keepsAll,
+  starter,
   engine = ENGINE_VERSION,
   now = Date.now,
 }: StoreOptions): ContentStore {
@@ -81,22 +98,61 @@ export function createContentStore({
   /** Downloads under way, by file name, so that a file is never written twice at once. */
   const downloads = new Map<string, Promise<Download>>();
 
-  /** Reads the saved list, once. Without a usable one the store starts empty. */
-  const load = () => {
-    loading ??= disk.read(LIBRARY).then(
-      (text) => {
-        library = text === undefined ? undefined : readLibrary(text);
-      },
-      () => undefined,
-    );
-    return loading;
-  };
+  const pack = starter && readManifest(JSON.stringify(starter.manifest));
+  /** The pack's lesson files, by fingerprint. */
+  const packed = new Map(pack?.lessons.map(({ sha256, file }) => [sha256, starter?.files[file]]));
 
   const find = (id: string) => library?.lessons.find((lesson) => lesson.id === id);
 
-  /** The saved copy; undefined when there is none, or when it was damaged on the device. */
-  const saved = (lesson: ListedLesson) =>
-    disk.read(lessonFile(lesson), lesson.sha256).catch(() => undefined);
+  /**
+   * The copy on the device, or else the same file in the pack; undefined when there is neither.
+   * A copy that was damaged on the device counts as none.
+   */
+  const saved = async (lesson: ListedLesson) => {
+    const copy = await disk.read(lessonFile(lesson), lesson.sha256).catch(() => undefined);
+    return copy ?? packed.get(lesson.sha256);
+  };
+
+  /**
+   * The saved list and the pack's as one. A saved entry replaces the pack's for the same lesson
+   * only if it is no older, this app can run it and its file is here.
+   */
+  const together = async (kept: Library | undefined, pack: Manifest): Promise<Library> => {
+    const lessons = new Map(pack.lessons.map((lesson) => [lesson.id, lesson]));
+    for (const lesson of kept?.lessons ?? []) {
+      const other = lessons.get(lesson.id);
+      // The same file as the pack's: nothing to choose, and no need to read the disk.
+      if (other?.sha256 === lesson.sha256) continue;
+      const wins =
+        !other ||
+        (lesson.version >= other.version &&
+          lesson.minEngine <= engine &&
+          (await saved(lesson)) !== undefined);
+      if (wins) lessons.set(lesson.id, lesson);
+    }
+    const courses = kept?.courses ?? [];
+    const added = pack.courses.filter((course) => !courses.some(({ id }) => id === course.id));
+    return {
+      courses: [...courses, ...added],
+      lessons: [...lessons.values()],
+      checkedAt: kept?.checkedAt ?? null,
+    };
+  };
+
+  /**
+   * Reads the saved list, once. After an app with this same pack has fetched the published
+   * list, that list is what counts, so a withdrawn lesson stays gone. Otherwise, as on the
+   * first start or after an app update, the saved list and the pack's are put together.
+   * Nothing is written.
+   */
+  const load = () => {
+    loading ??= (async () => {
+      const text = await disk.read(LIBRARY).catch(() => undefined);
+      const kept = text === undefined ? undefined : readLibrary(text);
+      library = !pack || kept?.starter === starter?.id ? kept : await together(kept, pack);
+    })();
+    return loading;
+  };
 
   const fetchOnce = async (lesson: ListedLesson, fresh: boolean): Promise<Download> => {
     const text = await network.get(lesson.file, { fresh });
@@ -143,10 +199,16 @@ export function createContentStore({
     }
   };
 
-  /** The saved entry for this id, when its file is here. */
+  const packEntry = (id: string) => pack?.lessons.find((lesson) => lesson.id === id);
+
+  /**
+   * The saved entry for this id when its file is here, or else the pack's, so that the list names
+   * a version that can be played. Undefined for an id that is not in the saved list.
+   */
   const savedEntry = async (id: string) => {
     const entry = find(id);
-    return entry !== undefined && (await saved(entry)) !== undefined ? entry : undefined;
+    if (entry === undefined || (await saved(entry)) !== undefined) return entry;
+    return packEntry(id);
   };
 
   const fetchList = async (): Promise<Listing> => {
@@ -199,7 +261,13 @@ export function createContentStore({
       if (entry !== undefined) lessons.push(entry);
     }
 
-    const next: Library = { courses: manifest.courses, lessons, checkedAt: askedAt };
+    const next: Library = {
+      courses: manifest.courses,
+      lessons,
+      checkedAt: askedAt,
+      // Left out of the file where there is no pack.
+      starter: starter?.id,
+    };
     library = next;
     try {
       // The list is saved after the files it names, and old files are deleted after the list
@@ -245,9 +313,8 @@ export function createContentStore({
     }
   };
 
-  const open = async (id: string): Promise<LessonAnswer> => {
-    await load();
-    const known = find(id);
+  /** The lesson by the saved list, or else by the published one. */
+  const openListed = async (id: string, known?: ListedLesson): Promise<LessonAnswer> => {
     const first = known === undefined ? undefined : await read(known);
     if (first !== undefined && first.kind !== 'unavailable') return first;
     // Not in the saved list, or its file is gone from the site: the list may be out of date.
@@ -262,6 +329,17 @@ export function createContentStore({
     const lesson = listing.manifest.lessons.find((entry) => entry.id === id);
     if (lesson !== undefined) return read(lesson);
     return { kind: listing.manifest.skipped.includes(id) ? 'newer' : 'missing' };
+  };
+
+  const open = async (id: string): Promise<LessonAnswer> => {
+    await load();
+    const known = find(id);
+    const answer = await openListed(id, known);
+    // Only for a listed lesson: a withdrawn one stays gone.
+    if (answer.kind === 'file' || answer.kind === 'missing' || known === undefined) return answer;
+    const inApp = packEntry(id);
+    const spare = inApp && (await read(inApp));
+    return spare?.kind === 'file' ? spare : answer;
   };
 
   return { open, refresh };
