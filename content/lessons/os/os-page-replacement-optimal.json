@@ -1,0 +1,79 @@
+{
+  "id": "os-page-replacement-optimal",
+  "schema": 1,
+  "version": 1,
+  "minEngine": 1,
+  "status": "published",
+  "kind": "scripted",
+  "course": "os",
+  "title": "Optimal page replacement",
+  "summary": "When memory is full, optimal replacement evicts the page whose next use is farthest in the future.",
+  "minutes": 4,
+  "prerequisites": ["os-page-replacement-fifo"],
+  "checkedAgainst": "Hand-traced and run through the page replacement simulator. Optimal rule checked against Arpaci-Dusseau, Operating Systems: Three Easy Pieces, section 22.2.",
+  "scene": {
+    "actors": [
+      { "id": "refs", "type": "tape", "label": "Pages requested", "items": [4, 1, 6, 2, 1, 6, 3, 4, 1, 6] },
+      { "id": "frames", "type": "memoryGrid", "label": "Memory (3 frames)", "slots": 3, "cells": [null, null, null] }
+    ]
+  },
+  "steps": [
+    {
+      "say": "Optimal replacement looks ahead at the requests to come. When memory is full, it evicts the page whose next use is farthest away."
+    },
+    {
+      "say": "Request 1, page 4, is not in memory: a page fault. It is loaded into the free frame in slot 1.",
+      "set": { "refs": { "cursor": 0 }, "frames": { "cells": [4, null, null], "flash": [0] } }
+    },
+    {
+      "say": "Pages 1 and 6 also fault and fill slots 2 and 3. Memory is now full.",
+      "set": { "refs": { "cursor": 2 }, "frames": { "cells": [4, 1, 6], "flash": [1, 2] } }
+    },
+    {
+      "ask": {
+        "q": "Request 4, page 2, faults. Look at the requests still to come. Which page should leave?",
+        "options": ["Page 1", "Page 4", "Page 6"],
+        "answer": 1,
+        "why": "Page 4 is next needed at request 8. Pages 1 and 6 are needed sooner, at requests 5 and 6."
+      },
+      "set": { "refs": { "cursor": 3 } }
+    },
+    {
+      "say": "Page 2 replaces page 4, the page needed farthest in the future. Pages 1 and 6 stay, because they are needed next.",
+      "set": { "frames": { "cells": [2, 1, 6], "flash": [0] } }
+    },
+    {
+      "say": "Requests 5 and 6, pages 1 and 6, are both hits. Keeping them paid off at once.",
+      "set": { "refs": { "cursor": 5 } }
+    },
+    {
+      "ask": {
+        "q": "Request 7, page 3, faults. Memory holds 2, 1 and 6. Which page should leave now?",
+        "options": ["Page 1", "Page 2", "Page 6"],
+        "answer": 1,
+        "why": "Page 2 is never requested again, so removing it costs nothing later. Pages 1 and 6 are still needed."
+      },
+      "set": { "refs": { "cursor": 6 } }
+    },
+    {
+      "say": "Page 3 replaces page 2. A page that is never used again is the best possible victim.",
+      "set": { "frames": { "cells": [3, 1, 6], "flash": [0] } }
+    },
+    {
+      "say": "Request 8, page 4, faults. Page 3 is never used again, so it leaves, and pages 1 and 6 stay.",
+      "set": { "refs": { "cursor": 7 }, "frames": { "cells": [4, 1, 6], "flash": [0] } }
+    },
+    {
+      "say": "Pages 1 and 6 hit again: ten requests, six faults. FIFO would fault eight times on the same requests.",
+      "set": { "refs": { "cursor": 9 } }
+    },
+    {
+      "say": "A real system cannot see future requests, so optimal cannot be built. It is the yardstick: no policy faults less."
+    }
+  ],
+  "mistake": "Optimal looks forward at the next use of each page, not back at its last use. Looking back is a different policy, LRU.",
+  "recap": [
+    "Optimal evicts the page whose next use is farthest away, or a page never used again.",
+    "It needs future requests, so it is a benchmark for real policies, not one itself."
+  ]
+}
