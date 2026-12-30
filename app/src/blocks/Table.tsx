@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
 import Svg, { G, Rect, Text as SvgText } from 'react-native-svg';
@@ -14,7 +14,6 @@ import {
   layoutTable,
   readTable,
   THICK_OUTLINE,
-  type PlacedCell,
   type PlacedHeader,
   type TableData,
 } from './tableLayout';
@@ -77,24 +76,26 @@ type Grid = {
   rowHeight: SharedValue<number>;
 };
 
-/** A column that is not there yet waits at the right edge, `end`, with no width. */
+/**
+ * A column that is not there yet waits at the right edge, `end`, with no width. The same object
+ * at every step: each shape's animation holds it, and a new object would make Reanimated set
+ * every one of them up again at each step, which is slow on a phone.
+ */
 function useColumn(header: PlacedHeader | undefined, end: number, reduceMotion: boolean): Column {
-  return {
-    left: useMovingValue(header?.x ?? end, reduceMotion),
-    width: useMovingValue(header?.width ?? 0, reduceMotion),
-  };
+  const left = useMovingValue(header?.x ?? end, reduceMotion);
+  const width = useMovingValue(header?.width ?? 0, reduceMotion);
+  return useMemo(() => ({ left, width }), [left, width]);
 }
 
 /** One call for each column a table can have (MAX_TABLE_COLUMNS), as hooks cannot be in a loop. */
 function useColumns(headers: PlacedHeader[], end: number, reduceMotion: boolean): Column[] {
-  return [
-    useColumn(headers[0], end, reduceMotion),
-    useColumn(headers[1], end, reduceMotion),
-    useColumn(headers[2], end, reduceMotion),
-    useColumn(headers[3], end, reduceMotion),
-    useColumn(headers[4], end, reduceMotion),
-    useColumn(headers[5], end, reduceMotion),
-  ];
+  const c0 = useColumn(headers[0], end, reduceMotion);
+  const c1 = useColumn(headers[1], end, reduceMotion);
+  const c2 = useColumn(headers[2], end, reduceMotion);
+  const c3 = useColumn(headers[3], end, reduceMotion);
+  const c4 = useColumn(headers[4], end, reduceMotion);
+  const c5 = useColumn(headers[5], end, reduceMotion);
+  return useMemo(() => [c0, c1, c2, c3, c4, c5], [c0, c1, c2, c3, c4, c5]);
 }
 
 /**
@@ -118,13 +119,17 @@ function TableDrawing({ table, canvas }: { table: TableData; canvas: Canvas }) {
   // False only for the first draw, whose changed cells are filled in place.
   const [drawnBefore, setDrawnBefore] = useState(false);
   useEffect(() => setDrawnBefore(true), []);
-  const grid: Grid = {
-    columns: useColumns(layout.headers, layout.width - EDGE, reduceMotion),
-    headerHeight: useMovingValue(layout.headerHeight, reduceMotion),
-    headerBaseline: useMovingValue(layout.headerBaseline, reduceMotion),
-    markTop: useMovingValue(layout.markTop, reduceMotion),
-    rowHeight: useMovingValue(layout.rowHeight, reduceMotion),
-  };
+  const columns = useColumns(layout.headers, layout.width - EDGE, reduceMotion);
+  const headerHeight = useMovingValue(layout.headerHeight, reduceMotion);
+  const headerBaseline = useMovingValue(layout.headerBaseline, reduceMotion);
+  const markTop = useMovingValue(layout.markTop, reduceMotion);
+  const rowHeight = useMovingValue(layout.rowHeight, reduceMotion);
+  // The same object at every step, for the reason given at useColumn. With it, a shape or text
+  // whose own props are unchanged is not drawn again either (memo).
+  const grid: Grid = useMemo(
+    () => ({ columns, headerHeight, headerBaseline, markTop, rowHeight }),
+    [columns, headerHeight, headerBaseline, markTop, rowHeight],
+  );
   // Room for the rows there are now at the heights they ease from. A row that is added or removed
   // is not eased, so the drawing follows it at once.
   const height =
@@ -185,13 +190,21 @@ function TableDrawing({ table, canvas }: { table: TableData; canvas: Canvas }) {
           <CellBox
             testID={`table-cell-${cell.row}-${cell.column}`}
             grid={grid}
-            cell={cell}
+            row={cell.row}
+            column={cell.column}
             fill={theme.cell}
             stroke={theme.cellBorder}
             strokeWidth={1}
           />
           {table.flash.has(cellKey(cell.row, cell.column)) ? (
-            <Glow grid={grid} cell={cell} isNew={drawnBefore} reduceMotion={reduceMotion} theme={theme} />
+            <Glow
+              grid={grid}
+              row={cell.row}
+              column={cell.column}
+              isNew={drawnBefore}
+              reduceMotion={reduceMotion}
+              theme={theme}
+            />
           ) : null}
           {/* An empty cell draws no text, so there is less to move. */}
           {cell.value.lines[0] === '' ? null : (
@@ -242,7 +255,8 @@ function TableDrawing({ table, canvas }: { table: TableData; canvas: Canvas }) {
           key={`outline-${key}`}
           testID={`table-outline-${cell.row}-${cell.column}`}
           grid={grid}
-          cell={cell}
+          row={cell.row}
+          column={cell.column}
           inset={THICK / 2}
           fill="none"
           stroke={theme.accent}
@@ -267,19 +281,20 @@ type HeaderBoxProps = {
   stroke: string;
 };
 
-function HeaderBox({ column, height, ...rest }: HeaderBoxProps) {
+const HeaderBox = memo(function HeaderBox({ column, height, ...rest }: HeaderBoxProps) {
   const animatedProps = useAnimatedProps(() => ({
     x: column.left.get(),
     width: Math.max(0, column.width.get()),
     height: height.get(),
   }));
   return <AnimatedRect {...rest} animatedProps={animatedProps} y={EDGE} strokeWidth={1} />;
-}
+});
 
 type CellBoxProps = {
   testID: string;
   grid: Grid;
-  cell: PlacedCell;
+  row: number;
+  column: number;
   /** How far inside the cell's edge it is drawn. */
   inset?: number;
   fill: string;
@@ -288,9 +303,9 @@ type CellBoxProps = {
 };
 
 /** A cell's rectangle, or its thick outline. */
-function CellBox({ grid, cell, inset = 0, ...rest }: CellBoxProps) {
-  const column = grid.columns[cell.column];
-  const { row } = cell;
+const CellBox = memo(function CellBox(props: CellBoxProps) {
+  const { grid, row, column: index, inset = 0, ...rest } = props;
+  const column = grid.columns[index];
   const animatedProps = useAnimatedProps(() => ({
     x: column.left.get() + inset,
     y: rowTop(grid, row) + inset,
@@ -298,11 +313,12 @@ function CellBox({ grid, cell, inset = 0, ...rest }: CellBoxProps) {
     height: Math.max(0, grid.rowHeight.get() - 2 * inset),
   }));
   return <AnimatedRect {...rest} animatedProps={animatedProps} />;
-}
+});
 
 type RowOutlineProps = { testID: string; grid: Grid; row: number; columns: number; color: string };
 
-function RowOutline({ testID, grid, row, columns, color }: RowOutlineProps) {
+const RowOutline = memo(function RowOutline(props: RowOutlineProps) {
+  const { testID, grid, row, columns, color } = props;
   const first = grid.columns[0];
   const last = grid.columns[columns - 1];
   const animatedProps = useAnimatedProps(() => ({
@@ -320,11 +336,12 @@ function RowOutline({ testID, grid, row, columns, color }: RowOutlineProps) {
       strokeWidth={THICK}
     />
   );
-}
+});
 
 type GlowProps = {
   grid: Grid;
-  cell: PlacedCell;
+  row: number;
+  column: number;
   isNew: boolean;
   reduceMotion: boolean;
   theme: Theme;
@@ -334,10 +351,10 @@ type GlowProps = {
  * A changed cell's fill. It fades in at a later step, and appears at once on the first draw or
  * with reduce motion on.
  */
-function Glow({ grid, cell, isNew, reduceMotion, theme }: GlowProps) {
+const Glow = memo(function Glow(props: GlowProps) {
+  const { grid, row, column: index, isNew, reduceMotion, theme } = props;
   const glow = useMovingValue(1, reduceMotion, isNew ? 0 : 1);
-  const column = grid.columns[cell.column];
-  const { row } = cell;
+  const column = grid.columns[index];
   const animatedProps = useAnimatedProps(() => ({
     x: column.left.get(),
     y: rowTop(grid, row),
@@ -347,12 +364,12 @@ function Glow({ grid, cell, isNew, reduceMotion, theme }: GlowProps) {
   }));
   return (
     <AnimatedRect
-      testID={`table-glow-${cell.row}-${cell.column}`}
+      testID={`table-glow-${row}-${index}`}
       animatedProps={animatedProps}
       fill={theme.accentFill}
     />
   );
-}
+});
 
 type MovingTextProps = {
   testID: string;
@@ -373,7 +390,7 @@ type MovingTextProps = {
 };
 
 /** One line of text, centred in its column. */
-function MovingText(props: MovingTextProps) {
+const MovingText = memo(function MovingText(props: MovingTextProps) {
   const { testID, text, grid, row, from, y, middle = false, fontSize, color, bold, italic } = props;
   const column = grid.columns[props.column];
   // react-native-svg's text takes its x and y as lists.
@@ -400,7 +417,7 @@ function MovingText(props: MovingTextProps) {
       {text}
     </AnimatedText>
   );
-}
+});
 
 const styles = StyleSheet.create({
   footnote: { fontSize: 13, marginTop: 4 },

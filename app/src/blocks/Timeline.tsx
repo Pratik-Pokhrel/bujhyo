@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedProps, type SharedValue } from 'react-native-reanimated';
 import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
@@ -305,8 +305,30 @@ type BarProps = {
   theme: Theme;
 };
 
+/**
+ * Whether a bar would be drawn the same: its layout is worked out again at every step, as new
+ * objects, so it is compared by value. An unchanged bar is then not drawn again (memo), which
+ * keeps a step quick on a phone when a timeline has many bars.
+ */
+function sameBar(before: BarProps, after: BarProps): boolean {
+  const keys = Object.keys(after) as (keyof BarProps)[];
+  if (keys.some((key) => key !== 'bar' && before[key] !== after[key])) return false;
+  const a = before.bar;
+  const b = after.bar;
+  const fields = Object.keys(b) as (keyof PlacedBar)[];
+  return (
+    Object.keys(a).length === fields.length &&
+    fields.every((field) =>
+      field === 'lines'
+        ? a.lines.length === b.lines.length && a.lines.every((line, i) => line === b.lines[i])
+        : a[field] === b[field],
+    )
+  );
+}
+
 /** A bar's two shapes: one for its fill and outline, one for its highlight. */
-function BarShapes({ bar, isNew, flashed, pointed, reduceMotion, theme }: BarProps) {
+const BarShapes = memo(function BarShapes(props: BarProps) {
+  const { bar, isNew, flashed, pointed, reduceMotion, theme } = props;
   // Settled when the bar first appears: a new bar grows from its start. Afterwards it eases to
   // wherever it moves.
   const [grows] = useState(isNew);
@@ -362,10 +384,11 @@ function BarShapes({ bar, isNew, flashed, pointed, reduceMotion, theme }: BarPro
       />
     </G>
   );
-}
+}, sameBar);
 
 /** A bar's text, on one line or two. */
-function BarLabel({ bar, isNew, flashed, pointed, reduceMotion, theme }: BarProps) {
+const BarLabel = memo(function BarLabel(props: BarProps) {
+  const { bar, isNew, flashed, pointed, reduceMotion, theme } = props;
   // A new bar's text fades in; afterwards it moves with its bar.
   const [grows] = useState(isNew);
   const shown = useMovingValue(1, reduceMotion, grows ? 0 : 1);
@@ -394,7 +417,7 @@ function BarLabel({ bar, isNew, flashed, pointed, reduceMotion, theme }: BarProp
       ))}
     </G>
   );
-}
+}, sameBar);
 
 type BarTextProps = {
   testID: string;
