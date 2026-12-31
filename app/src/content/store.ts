@@ -38,6 +38,11 @@ export type LessonAnswer =
   | { kind: 'newer' }
   | { kind: 'unavailable'; reason: Failure };
 
+export type LibraryAnswer =
+  | { kind: 'library'; library: Library }
+  /** Nothing is saved here, and the site cannot be reached. */
+  | { kind: 'unavailable' };
+
 export type RefreshResult =
   /** `failed`: lessons that could not be downloaded; an older saved copy of one is kept. */
   | { ok: true; failed: string[] }
@@ -50,6 +55,11 @@ export type ContentStore = {
    * Never rejects.
    */
   open(id: string): Promise<LessonAnswer>;
+  /**
+   * The courses and lessons to choose from: the saved list, or else the published one. It does
+   * not wait for a newer list when there is a saved one: ask again after a refresh. Never rejects.
+   */
+  list(): Promise<LibraryAnswer>;
   /** Fetches the published list and what is new in it. Never rejects. */
   refresh(): Promise<RefreshResult>;
 };
@@ -342,5 +352,12 @@ export function createContentStore({
     return spare?.kind === 'file' ? spare : answer;
   };
 
-  return { open, refresh };
+  const list = async (): Promise<LibraryAnswer> => {
+    await load();
+    // Nothing saved, as on a first visit on the web: a refresh that succeeds sets the list.
+    if (library === undefined) await refresh();
+    return library === undefined ? { kind: 'unavailable' } : { kind: 'library', library };
+  };
+
+  return { open, list, refresh };
 }

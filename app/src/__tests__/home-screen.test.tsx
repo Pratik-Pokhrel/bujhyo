@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react-native';
 
 import HomeScreen from '@/app/index';
@@ -6,6 +7,9 @@ import { fetchLessonList } from '@/preview/client';
 jest.mock('@/preview/client', () => ({
   ...jest.requireActual('@/preview/client'),
   fetchLessonList: jest.fn(),
+}));
+jest.mock('@/content', () => ({
+  content: { list: jest.fn(async () => ({ kind: 'unavailable' })) },
 }));
 const fetchList = jest.mocked(fetchLessonList);
 
@@ -35,13 +39,22 @@ test('in development, the home screen lists the lessons of preview mode', async 
 test('a published build has no preview lessons and asks no preview server', async () => {
   const build = globalThis as unknown as { __DEV__: boolean };
   const development = build.__DEV__;
+  const queries = new QueryClient();
   build.__DEV__ = false;
   try {
-    await render(<HomeScreen />);
+    const { unmount } = await render(
+      <QueryClientProvider client={queries}>
+        <HomeScreen />
+      </QueryClientProvider>,
+    );
     expect(screen.getByRole('header', { name: 'Bujhyo?' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Courses' })).toBeOnTheScreen();
     expect(screen.queryByRole('header', { name: 'Preview lessons' })).toBeNull();
     expect(fetchList).not.toHaveBeenCalled();
+    await unmount();
   } finally {
+    // Its clean-up timer would keep Jest running.
+    queries.clear();
     build.__DEV__ = development;
   }
 });

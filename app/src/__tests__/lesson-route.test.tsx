@@ -5,9 +5,10 @@ import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 
 import RootLayout from '@/app/_layout';
 import HomeScreen from '@/app/index';
-import LessonRoute, { RELOAD_SHOWN } from '@/app/lesson/[id]';
+import LessonRoute from '@/app/lesson/[id]';
 import { content } from '@/content';
 import type { Failure } from '@/content/store';
+import { RELOAD_SHOWN } from '@/content/useAnswer';
 import { REFRESH_EVERY } from '@/content/useRefresh';
 import sample from '@/lesson/dev-sample.json';
 import { fetchLessonFile, fetchLessonList } from '@/preview/client';
@@ -17,8 +18,11 @@ jest.mock('@/preview/client', () => ({
   fetchLessonFile: jest.fn(),
   fetchLessonList: jest.fn(),
 }));
-jest.mock('@/content', () => ({ content: { open: jest.fn(), refresh: jest.fn() } }));
+jest.mock('@/content', () => ({
+  content: { open: jest.fn(), list: jest.fn(), refresh: jest.fn() },
+}));
 const open = jest.mocked(content.open);
+const list = jest.mocked(content.list);
 const refresh = jest.mocked(content.refresh);
 
 const fetchFile = jest.mocked(fetchLessonFile);
@@ -27,6 +31,7 @@ const fetchList = jest.mocked(fetchLessonList);
 const routes = { _layout: RootLayout, index: HomeScreen, 'lesson/[id]': LessonRoute };
 
 beforeEach(() => {
+  list.mockResolvedValue({ kind: 'unavailable' });
   fetchList.mockResolvedValue({
     kind: 'list',
     list: {
@@ -45,6 +50,7 @@ afterEach(() => {
   fetchFile.mockReset();
   fetchList.mockReset();
   open.mockReset();
+  list.mockReset();
   refresh.mockReset();
   focusManager.setFocused(undefined);
   jest.restoreAllMocks();

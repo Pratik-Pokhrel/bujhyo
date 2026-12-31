@@ -9,7 +9,7 @@ import { fetchLessonList, type ListAnswer } from './client';
 
 /**
  * The lessons on the preview server, on the home screen of a development build (plan, Phase 2:
- * preview mode). Published builds will list their lessons from the content store (Phase 4).
+ * preview mode). Published builds list their courses from the content store instead.
  */
 export function PreviewList() {
   const theme = useTheme();

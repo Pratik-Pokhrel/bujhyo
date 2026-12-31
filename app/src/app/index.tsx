@@ -1,14 +1,23 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { coursesWithLessons } from '@/content/courses';
+import { useLibrary } from '@/content/useLibrary';
+import { counted, listLoading, listUnavailable } from '@/lesson/messages';
+import { focusable, useTakeFocus } from '@/lesson/useTakeFocus';
 import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
+import { Button } from '@/ui/Button';
+import { LinkCard } from '@/ui/LinkCard';
 import { ThemeSwitch } from '@/ui/ThemeSwitch';
 
 // Required only in development, so a published app contains no preview code.
 const preview: typeof import('@/preview/PreviewList') | undefined = __DEV__
   ? require('@/preview/PreviewList')
   : undefined;
+
+/** On the web, a heading below the screen's own. */
+const secondLevel = Platform.OS === 'web' ? { 'aria-level': 2 } : null;
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -32,11 +41,68 @@ export default function HomeScreen() {
           <View style={styles.setting}>
             <ThemeSwitch />
           </View>
-          {/* The lessons of preview mode. Published builds list lessons from Phase 4. */}
-          {__DEV__ && preview !== undefined ? <preview.PreviewList /> : null}
+          {/* A development build plays the files on the author's computer, so it lists those. */}
+          {__DEV__ && preview !== undefined ? <preview.PreviewList /> : <CourseList />}
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** The courses that have lessons, or why they cannot be shown. */
+function CourseList() {
+  const theme = useTheme();
+  const { answer, loading, reload, reloadFocus, takesFocus } = useLibrary();
+  const listed = answer?.kind === 'library';
+  const heading = useTakeFocus(takesFocus && listed);
+  const courses = listed ? coursesWithLessons(answer.library) : [];
+  const note = [styles.note, { color: theme.textSecondary }];
+  const message = answer === undefined || loading ? listLoading : listUnavailable;
+
+  return (
+    <View style={styles.courses}>
+      <Text
+        ref={heading}
+        accessibilityRole="header"
+        {...focusable}
+        {...secondLevel}
+        style={[styles.heading, { color: theme.text }]}
+      >
+        Courses
+      </Text>
+      {listed && courses.length === 0 ? (
+        // An app too old to read any course of a newer list gets here.
+        <Text style={note}>Update the app to see the lessons.</Text>
+      ) : null}
+      {listed ? (
+        courses.map((course) => (
+          <LinkCard
+            key={course.id}
+            href={{ pathname: '/course/[id]', params: { id: course.id } }}
+            title={course.title}
+          >
+            <Text style={note}>{counted(course.lessons.length, 'lesson')}</Text>
+          </LinkCard>
+        ))
+      ) : (
+        <>
+          {/* Stays mounted while the words change, so a screen reader hears them change. */}
+          <View
+            testID="announcements"
+            accessibilityLiveRegion="polite"
+            collapsable={false}
+            style={styles.words}
+          >
+            <Text style={[styles.message, { color: theme.text }]}>{message.title}</Text>
+            <Text style={note}>{message.detail}</Text>
+          </View>
+          {/* Stays while it loads again, so that focus is not lost with it. */}
+          {answer === undefined ? null : (
+            <Button label="Reload" primary onPress={reload} {...reloadFocus} />
+          )}
+        </>
+      )}
+    </View>
   );
 }
 
@@ -49,4 +115,9 @@ const styles = StyleSheet.create({
   mark: { width: 48, height: 4, borderRadius: 2, marginTop: 12 },
   subtitle: { marginTop: 14, fontSize: 17, lineHeight: 24 },
   setting: { marginTop: 20, flexDirection: 'row' },
+  courses: { marginTop: 32, gap: 12 },
+  heading: { fontSize: 20, fontWeight: '600' },
+  words: { gap: 6 },
+  message: { fontSize: 17, lineHeight: 24 },
+  note: { fontSize: 15, lineHeight: 21 },
 });

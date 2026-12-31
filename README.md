@@ -7,8 +7,7 @@ engineering concepts through short, interactive animations. Each lesson takes th
 to five minutes. Learners step through it at their own pace and predict what happens
 before they see it.
 
-> Status: in development. The first five lessons are ready; the app will list them once its
-> lesson library is built.
+> Status: in development. The first five lessons, on operating systems, are ready to play.
 
 ## How it is built
 
