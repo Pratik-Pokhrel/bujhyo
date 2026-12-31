@@ -1,4 +1,4 @@
-import { Link, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { counted, courseMissing, listLoading, listUnavailable } from '@/lesson/m
 import { focusable, useTakeFocus } from '@/lesson/useTakeFocus';
 import { useTheme } from '@/theme/useTheme';
 import { LinkCard } from '@/ui/LinkCard';
+import { TextLink } from '@/ui/TextLink';
 import { usePageTitle } from '@/ui/usePageTitle';
 
 /** Back to the home screen the learner came from, or to a new one after a direct link. */
@@ -56,9 +57,7 @@ function CourseScreen({ course, library, focusTitle }: CourseScreenProps) {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Link href="/" dismissTo style={[styles.back, { color: theme.accent }]}>
-          All courses
-        </Link>
+        <TextLink href="/" dismissTo label="All courses" />
         <Text
           ref={title}
           accessibilityRole="header"
@@ -93,14 +92,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   /** One column, never wider than a phone held upright, centred on a wide screen. */
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 12 },
-  /** At least 48 high, like every touch target (plan, section 17). */
-  back: {
-    alignSelf: 'flex-start',
-    minHeight: 48,
-    paddingVertical: 12,
-    fontSize: 16,
-    fontWeight: '600',
-  },
   title: { fontSize: 30, fontWeight: '300', letterSpacing: -0.3 },
   summary: { fontSize: 16, lineHeight: 23 },
   note: { fontSize: 15, lineHeight: 21 },

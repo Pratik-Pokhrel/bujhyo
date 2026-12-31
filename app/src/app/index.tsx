@@ -1,4 +1,4 @@
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { coursesWithLessons } from '@/content/courses';
@@ -9,15 +9,14 @@ import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 import { Button } from '@/ui/Button';
 import { LinkCard } from '@/ui/LinkCard';
+import { secondLevel } from '@/ui/secondLevel';
+import { TextLink } from '@/ui/TextLink';
 import { ThemeSwitch } from '@/ui/ThemeSwitch';
 
 // Required only in development, so a published app contains no preview code.
 const preview: typeof import('@/preview/PreviewList') | undefined = __DEV__
   ? require('@/preview/PreviewList')
   : undefined;
-
-/** On the web, a heading below the screen's own. */
-const secondLevel = Platform.OS === 'web' ? { 'aria-level': 2 } : null;
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -43,6 +42,9 @@ export default function HomeScreen() {
           </View>
           {/* A development build plays the files on the author's computer, so it lists those. */}
           {__DEV__ && preview !== undefined ? <preview.PreviewList /> : <CourseList />}
+          <View style={styles.about}>
+            <TextLink href="/about" label="About" />
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -116,6 +118,7 @@ const styles = StyleSheet.create({
   subtitle: { marginTop: 14, fontSize: 17, lineHeight: 24 },
   setting: { marginTop: 20, flexDirection: 'row' },
   courses: { marginTop: 32, gap: 12 },
+  about: { marginTop: 20 },
   heading: { fontSize: 20, fontWeight: '600' },
   words: { gap: 6 },
   message: { fontSize: 17, lineHeight: 24 },
