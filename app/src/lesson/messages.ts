@@ -2,7 +2,7 @@ import type { Failure } from '@/content/store';
 
 import type { OpenedLesson } from './open';
 
-/** What a lesson message (LessonMessage.tsx) says. */
+/** What a message in place of a lesson or a list (LessonMessage.tsx) says. */
 export type MessageText = { title: string; detail: string; problems?: readonly string[] };
 
 /**
@@ -30,15 +30,17 @@ export function messageFor(
   }
 }
 
+const RECONNECT =
+  "The lesson site can't be reached right now. Check your connection, sign in if the " +
+  'Wi-Fi asks you to, then press Reload.';
+
 /** Why a published lesson could not be fetched, and what the learner can do about it. */
 export function unavailableMessage(reason: Failure): MessageText {
   switch (reason) {
     case 'unreachable':
       return {
         title: "This lesson isn't on your device yet",
-        detail:
-          "The lesson site can't be reached right now. Check your connection, sign in if the " +
-          'Wi-Fi asks you to, then press Reload.',
+        detail: RECONNECT,
       };
     case 'damaged':
       return {
@@ -54,3 +56,18 @@ export function unavailableMessage(reason: Failure): MessageText {
       };
   }
 }
+
+/** For the home and course screens, which list the lessons. */
+export const listLoading: MessageText = { title: 'Loading the lessons', detail: 'One moment.' };
+export const listUnavailable: MessageText = {
+  title: "The lessons can't be loaded",
+  detail: RECONNECT,
+};
+export const courseMissing = (id: string): MessageText => ({
+  title: 'Course not found',
+  detail: `There is no course called "${id}".`,
+});
+
+/** "1 lesson", "5 lessons". */
+export const counted = (count: number, thing: string) =>
+  `${count} ${thing}${count === 1 ? '' : 's'}`;

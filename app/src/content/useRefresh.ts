@@ -4,6 +4,8 @@ import { AppState, Platform } from 'react-native';
 
 import { content } from '@/content';
 
+import { LIBRARY_KEY } from './useLibrary';
+
 /** How old the last successful refresh may be before the site is asked again. */
 export const REFRESH_EVERY = 5 * 60_000;
 
@@ -24,10 +26,12 @@ export function useRefresh(queries: QueryClient) {
   }, []);
   useQuery(
     {
-      queryKey: ['library'],
+      queryKey: ['refresh'],
       queryFn: async () => {
         const result = await content.refresh();
         if (!result.ok) throw new Error(result.reason);
+        // The screens that show the list read it again, also when a lesson was left behind.
+        void queries.invalidateQueries({ queryKey: LIBRARY_KEY });
         if (result.failed.length > 0) throw new Error('Some lessons were not downloaded');
         return result;
       },

@@ -3,7 +3,12 @@ import courses from '../../../../content/courses.json';
 import { buildContent } from '@/schema/build';
 
 import type { Disk } from '../disk.types';
-import { createContentStore, type StarterPack, type StoreOptions } from '../store';
+import {
+  createContentStore,
+  type LibraryAnswer,
+  type StarterPack,
+  type StoreOptions,
+} from '../store';
 
 // The app is type-checked without Node's types, so what the test uses of Node is typed here.
 const { createHash } = jest.requireActual<{
@@ -462,6 +467,47 @@ describe('open', () => {
   });
 });
 
+describe('list', () => {
+  const ids = async (answer: Promise<LibraryAnswer>) => {
+    const known = await answer;
+    return known.kind === 'library' ? known.library.lessons.map(({ id }) => id) : known.kind;
+  };
+
+  test('gives the saved list without asking, and the newer one after a refresh', async () => {
+    const { world, start } = setUp();
+    world.site = publish(lesson('os-a'));
+    await start().refresh();
+
+    world.site = publish(lesson('os-a'), lesson('os-b'));
+    const store = start();
+    expect(await ids(store.list())).toEqual(['os-a']);
+    expect(world.asked).toEqual([]);
+    await store.refresh();
+    expect(await ids(store.list())).toEqual(['os-a', 'os-b']);
+  });
+
+  test('fetches the list when none is saved, together with a refresh under way', async () => {
+    const { world, start } = setUp({ keepsAll: false });
+    world.site = publish(lesson('os-a'));
+    const store = start();
+    const [answer] = await Promise.all([store.list(), store.refresh()]);
+    expect(answer).toMatchObject({
+      kind: 'library',
+      library: { courses: expect.arrayContaining([{ id: 'os', title: 'Operating systems' }]) },
+    });
+    expect(world.asked).toEqual(['manifest.json']);
+  });
+
+  test('is unavailable without a saved list and a connection, until there is one', async () => {
+    const { world, start } = setUp();
+    world.site = undefined;
+    const store = start();
+    expect(await store.list()).toEqual({ kind: 'unavailable' });
+    world.site = publish(lesson('os-a'));
+    expect(await ids(store.list())).toEqual(['os-a']);
+  });
+});
+
 describe('the starter pack', () => {
   /** What the build puts in the app for these lessons (tools/build-content.mjs --starter). */
   const pack = (...lessons: LessonFile[]): StarterPack => {
@@ -472,7 +518,12 @@ describe('the starter pack', () => {
   test('opens its lessons on a first start without a connection, writing nothing', async () => {
     const { world, files, start } = setUp({ starter: pack(lesson('os-a'), lesson('os-b')) });
     world.site = undefined;
-    expect(await title(start().open('os-b'))).toBe(fifo.title);
+    const store = start();
+    expect(await title(store.open('os-b'))).toBe(fifo.title);
+    expect(await store.list()).toMatchObject({
+      kind: 'library',
+      library: { lessons: [{ id: 'os-a' }, { id: 'os-b' }], checkedAt: null },
+    });
     expect(world.asked).toEqual([]);
     expect([...files.keys()]).toEqual([]);
     // A damaged copy on the device does not hide the one in the app.

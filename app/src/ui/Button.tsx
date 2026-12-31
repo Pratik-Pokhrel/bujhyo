@@ -6,6 +6,8 @@ import { useTheme } from '@/theme/useTheme';
 type ButtonProps = {
   label: string;
   onPress: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   /** The main action on the screen, drawn filled and, in the dark set, glowing. */
   primary?: boolean;
   disabled?: boolean;
@@ -21,7 +23,15 @@ type ButtonProps = {
  * A pill-shaped text button at least 48 by 48 density-independent pixels (plan, section 17).
  * The main one is filled with the accent; the others are outlined and stay quiet.
  */
-export function Button({ label, onPress, primary = false, disabled = false, hint }: ButtonProps) {
+export function Button({
+  label,
+  onPress,
+  onFocus,
+  onBlur,
+  primary = false,
+  disabled = false,
+  hint,
+}: ButtonProps) {
   const theme = useTheme();
 
   return (
@@ -31,6 +41,8 @@ export function Button({ label, onPress, primary = false, disabled = false, hint
       accessibilityHint={hint}
       disabled={disabled}
       onPress={onPress}
+      onFocus={onFocus}
+      onBlur={onBlur}
       style={({ pressed }) => [
         styles.button,
         primary

@@ -6,6 +6,7 @@ import { useRefresh } from '@/content/useRefresh';
 import { colors } from '@/theme/colors';
 import { loadScheme, useScheme, type Scheme } from '@/theme/scheme';
 import { useBrowserColorScheme } from '@/theme/useBrowserColorScheme';
+import { useBrowserFocusRing } from '@/theme/useBrowserFocusRing';
 
 /**
  * The navigator's own colours (the background between screens, for example), taken from the
@@ -33,6 +34,7 @@ export default function RootLayout() {
   const [queries] = useState(() => new QueryClient());
   const scheme = useScheme();
   useBrowserColorScheme(scheme);
+  useBrowserFocusRing(colors[scheme].accent);
 
   // The saved colour set is read before the first screen draws, so a learner who chose light
   // never sees a dark screen first. Reading it takes a few milliseconds.

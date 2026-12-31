@@ -12,16 +12,18 @@ type LessonMessageProps = {
   /** What is wrong with the lesson file, shown to the author in development. */
   problems?: readonly string[];
   onLeave: () => void;
-  /** Loads the lesson again, when another try could end differently. */
+  /** Loads again, when another try could end differently. */
   onReload?: () => void;
+  /** Tells whether the Reload button has the focus. */
+  reloadFocus?: { onFocus: () => void; onBlur: () => void };
   /** Focus moves to the title, for a message that took the Reload button away. */
   focusTitle?: boolean;
 };
 
 /**
- * Shown where a lesson would play when there is none to show: it is still loading, missing, too
- * new or broken, or it cannot be had now (the site or the preview server does not answer, the
- * download is damaged, or it cannot be saved).
+ * Shown where a lesson or a course would be when there is none to show: it is still loading,
+ * missing, too new or broken, or it cannot be had now (the site or the preview server does not
+ * answer, the download is damaged, or it cannot be saved).
  */
 export function LessonMessage({
   title,
@@ -29,6 +31,7 @@ export function LessonMessage({
   problems = [],
   onLeave,
   onReload,
+  reloadFocus,
   focusTitle = false,
 }: LessonMessageProps) {
   const theme = useTheme();
@@ -59,7 +62,9 @@ export function LessonMessage({
             </Text>
           ))}
         </View>
-        {onReload === undefined ? null : <Button label="Reload" primary onPress={onReload} />}
+        {onReload === undefined ? null : (
+          <Button label="Reload" primary onPress={onReload} {...reloadFocus} />
+        )}
         <Button label="Back" onPress={onLeave} />
       </ScrollView>
     </SafeAreaView>
