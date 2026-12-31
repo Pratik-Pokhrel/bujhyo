@@ -2,10 +2,13 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import fifo from '../../../../content/lessons/os/os-page-replacement-fifo.json';
 import courses from '../../../../content/courses.json';
+import { openLesson } from '@/lesson/open';
 import { buildContent } from '@/schema/build';
 
 import { createDisk as createPhoneDisk } from '../disk.native';
 import type { Disk } from '../disk.types';
+import { readManifest } from '../manifest';
+import { STARTER } from '../starter.native';
 import { createContentStore } from '../store';
 
 // The app is type-checked without Node's types, so what the test uses of Node is typed here.
@@ -121,4 +124,29 @@ test('the store works on the phone’s disk, through restarts and an update', as
   );
   expect(await openOffline()).toMatchObject({ kind: 'file', data: { title: 'New' } });
   folder.delete();
+});
+
+test('every lesson in the app’s own starter pack opens on a first start offline', async () => {
+  const listed = readManifest(JSON.stringify(STARTER?.manifest));
+  expect(listed?.skipped).toEqual([]);
+  expect(listed?.lessons.map((lesson) => lesson.file)).toEqual(Object.keys(STARTER?.files ?? {}));
+
+  // The store does not check these: the pack is part of the app.
+  const entries = (STARTER?.manifest as { lessons: { file: string; bytes: number }[] }).lessons;
+  for (const { file, bytes } of entries) {
+    const body = STARTER?.files[file] ?? '';
+    expect(new TextEncoder().encode(body)).toHaveLength(bytes);
+    expect(sha256(body)).toBe(listed?.lessons.find((lesson) => lesson.file === file)?.sha256);
+  }
+
+  const store = createContentStore({
+    disk: createPhoneDisk(),
+    network: { get: async () => undefined },
+    keepsAll: true,
+    starter: STARTER,
+  });
+  for (const lesson of listed?.lessons ?? []) {
+    const answer = await store.open(lesson.id);
+    expect(answer.kind === 'file' && openLesson(answer.data)).toMatchObject({ status: 'ready' });
+  }
 });

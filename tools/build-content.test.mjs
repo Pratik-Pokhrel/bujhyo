@@ -243,6 +243,45 @@ test('writes nothing with --check, and otherwise the manifest and lesson files',
   assert.equal(entry.sha256, createHash('sha256').update(body).digest('hex'));
 });
 
+test('writes the starter pack with --starter: the published list and the same bytes', (t) => {
+  const repo = repository(t);
+  repo.publish();
+  repo.write('content/lessons/os/os-draft.json', lesson({ id: 'os-draft', status: 'draft' }));
+
+  const { status, output } = repo.run('--starter');
+  assert.equal(status, 0, output);
+  assert.equal(existsSync(path.join(repo.root, 'content/dist')), false);
+  const pack = JSON.parse(
+    readFileSync(path.join(repo.root, 'app/assets/starter/pack.json'), 'utf8'),
+  );
+
+  repo.run();
+  const dist = (name) => readFileSync(path.join(repo.root, 'content/dist', name), 'utf8');
+  assert.deepEqual(pack.manifest, JSON.parse(dist('manifest.json')));
+  assert.deepEqual(pack.files, {
+    'lessons/os-sample.v1.json': dist('lessons/os-sample.v1.json'),
+  });
+
+  // The app tells an updated pack by its id.
+  assert.equal(pack.id, createHash('sha256').update(JSON.stringify(pack.manifest)).digest('hex'));
+  repo.publish({ version: 2, title: 'New title' });
+  repo.run('--starter');
+  const next = JSON.parse(
+    readFileSync(path.join(repo.root, 'app/assets/starter/pack.json'), 'utf8'),
+  );
+  assert.notEqual(next.id, pack.id);
+});
+
+test('rejects --check together with --starter', (t) => {
+  const repo = repository(t);
+  repo.publish();
+
+  const { status, output } = repo.run('--check', '--starter');
+  assert.equal(status, 1, output);
+  assert.match(output, /arguments: --check writes nothing and --starter writes a file/);
+  assert.equal(existsSync(path.join(repo.root, 'app/assets/starter/pack.json')), false);
+});
+
 // A published file never changes, so its format must not change by accident.
 test('publishes exactly these bytes for a lesson', (t) => {
   const repo = repository(t);

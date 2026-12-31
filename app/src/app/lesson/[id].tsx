@@ -36,7 +36,7 @@ export default function LessonRoute() {
   return <PublishedLesson key={id} id={id} />;
 }
 
-/** Plays the lesson from the content store: the saved copy, or else downloaded now. */
+/** Plays the lesson from the content store. */
 function PublishedLesson({ id }: { id: string }) {
   const { data: answer, isFetching, refetch } = useQuery({
     queryKey: ['lesson', id],

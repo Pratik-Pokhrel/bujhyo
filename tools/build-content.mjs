@@ -4,11 +4,13 @@
  *
  *   node tools/build-content.mjs                     validate, then write content/dist
  *   node tools/build-content.mjs --check             validate only, write nothing
+ *   node tools/build-content.mjs --starter           validate, then write the starter pack
  *   node tools/build-content.mjs --history <git-ref> also compare with every lesson version
  *                                                    published in the history of that ref
  *   node tools/build-content.mjs --root <dir>        use the content/ folder of another repository
  *
- * Run it from app/ with `npm run build:content` or `npm run check:content`.
+ * Run it from app/ with `npm run build:content`, `npm run check:content` or
+ * `npm run build:starter`.
  * It imports the app's TypeScript code directly (Node 22.18+ strips the types), so
  * this build and the tests share one set of rules. The app will read lessons with the
  * same lesson format (app/src/schema/lesson.ts) once it loads them (plan, Phase 2
@@ -29,6 +31,12 @@
  * with the keys in a fixed order):
  *   content/dist/manifest.json              every published lesson, with its SHA-256
  *   content/dist/lessons/<id>.v<version>.json   one file per lesson version
+ *
+ * With --starter it writes one file instead, app/assets/starter/pack.json: the same
+ * list and lessons, which the Android app contains so that its first start works
+ * without a connection, and an id that changes when the list does, by which the app
+ * knows that it was updated. It is committed, and only has to be written again before
+ * an Android app is built, because an app that is online updates its lessons by itself.
  *
  * Exits with code 1 and lists every problem if any file is invalid, so a broken
  * lesson stops the pipeline before anything is published.
@@ -53,7 +61,12 @@ function fail(errors) {
 function readArguments() {
   try {
     return parseArgs({
-      options: { check: { type: 'boolean' }, history: { type: 'string' }, root: { type: 'string' } },
+      options: {
+        check: { type: 'boolean' },
+        starter: { type: 'boolean' },
+        history: { type: 'string' },
+        root: { type: 'string' },
+      },
     }).values;
   } catch (error) {
     return fail([`arguments: ${error.message}`]);
@@ -61,6 +74,9 @@ function readArguments() {
 }
 
 const options = readArguments();
+if (options.check && options.starter) {
+  fail(['arguments: --check writes nothing and --starter writes a file, so use one of them']);
+}
 const root = path.resolve(options.root ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const contentDir = path.join(root, 'content');
 const lessonsDir = path.join(contentDir, 'lessons');
@@ -183,11 +199,13 @@ const courses = await readFile(path.join(contentDir, 'courses.json'), 'utf8').ca
 const lessons = await readLessons();
 const history = options.history === undefined ? undefined : readHistory(options.history);
 
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
 const { errors, counts, manifest, outputs } = buildContent({
   courses,
   lessons,
   history,
-  sha256: (text) => createHash('sha256').update(text).digest('hex'),
+  sha256,
 });
 const problems = [...ioErrors, ...errors];
 if (problems.length > 0) fail(problems);
@@ -197,6 +215,18 @@ console.log(
 );
 
 if (options.check) process.exit(0);
+
+if (options.starter) {
+  const starterDir = path.join(root, 'app', 'assets', 'starter');
+  const files = Object.fromEntries(outputs.map(({ name, body }) => [name, body]));
+  await mkdir(starterDir, { recursive: true });
+  await writeFile(
+    path.join(starterDir, 'pack.json'),
+    `${JSON.stringify({ id: sha256(JSON.stringify(manifest)), manifest, files }, null, 2)}\n`,
+  );
+  console.log(`Wrote app/assets/starter/pack.json with ${outputs.length} lesson(s).`);
+  process.exit(0);
+}
 
 await rm(distDir, { recursive: true, force: true });
 await mkdir(path.join(distDir, 'lessons'), { recursive: true });
