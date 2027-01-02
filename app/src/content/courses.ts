@@ -1,6 +1,9 @@
 import type { ListedLesson, Manifest } from './manifest';
 
-/** What the home and course screens show of the library, worked out from the list alone. */
+/**
+ * What the home, course and bookmarks screens show of the library, worked out from the list
+ * alone.
+ */
 
 export type CourseLessons = { id: string; title: string; lessons: ListedLesson[] };
 

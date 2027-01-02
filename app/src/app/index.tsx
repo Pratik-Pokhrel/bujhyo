@@ -3,8 +3,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { coursesWithLessons } from '@/content/courses';
 import { useLibrary } from '@/content/useLibrary';
-import { counted, listLoading, listUnavailable } from '@/lesson/messages';
+import { lessonsDone, listLoading, listUnavailable } from '@/lesson/messages';
 import { focusable, useTakeFocus } from '@/lesson/useTakeFocus';
+import { useProgress } from '@/progress/progress';
 import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 import { Button } from '@/ui/Button';
@@ -35,16 +36,17 @@ export default function HomeScreen() {
           </Text>
           {/*
             In the page itself, not a screen corner: the corners are where phones and Expo Go
-            put their own floating buttons, which would cover it.
+            put their own floating buttons, which would cover it. Above the courses, so that a
+            long list never hides the links.
           */}
-          <View style={styles.setting}>
+          <View style={styles.links}>
+            <TextLink href="/bookmarks" label="Bookmarks" />
+            <TextLink href="/about" label="About" />
             <ThemeSwitch />
           </View>
-          {/* A development build plays the files on the author's computer, so it lists those. */}
-          {__DEV__ && preview !== undefined ? <preview.PreviewList /> : <CourseList />}
-          <View style={styles.about}>
-            <TextLink href="/about" label="About" />
-          </View>
+          <CourseList />
+          {/* A development build also lists the files on the author's computer. */}
+          {__DEV__ && preview !== undefined ? <preview.PreviewList /> : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -55,6 +57,7 @@ export default function HomeScreen() {
 function CourseList() {
   const theme = useTheme();
   const { answer, loading, reload, reloadFocus, takesFocus } = useLibrary();
+  const { completed } = useProgress();
   const listed = answer?.kind === 'library';
   const heading = useTakeFocus(takesFocus && listed);
   const courses = listed ? coursesWithLessons(answer.library) : [];
@@ -83,7 +86,7 @@ function CourseList() {
             href={{ pathname: '/course/[id]', params: { id: course.id } }}
             title={course.title}
           >
-            <Text style={note}>{counted(course.lessons.length, 'lesson')}</Text>
+            <Text style={note}>{lessonsDone(course.lessons, completed)}</Text>
           </LinkCard>
         ))
       ) : (
@@ -116,9 +119,14 @@ const styles = StyleSheet.create({
   title: { fontSize: 44, fontWeight: '300', letterSpacing: -0.5 },
   mark: { width: 48, height: 4, borderRadius: 2, marginTop: 12 },
   subtitle: { marginTop: 14, fontSize: 17, lineHeight: 24 },
-  setting: { marginTop: 20, flexDirection: 'row' },
-  courses: { marginTop: 32, gap: 12 },
-  about: { marginTop: 20 },
+  links: {
+    marginTop: 12,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 24,
+  },
+  courses: { marginTop: 24, gap: 12 },
   heading: { fontSize: 20, fontWeight: '600' },
   words: { gap: 6 },
   message: { fontSize: 17, lineHeight: 24 },

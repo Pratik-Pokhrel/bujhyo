@@ -13,7 +13,16 @@ jest.mock('@/content', () => ({
 }));
 const fetchList = jest.mocked(fetchLessonList);
 
+let queries: QueryClient;
+const renderHome = () =>
+  render(
+    <QueryClientProvider client={queries}>
+      <HomeScreen />
+    </QueryClientProvider>,
+  );
+
 beforeEach(() => {
+  queries = new QueryClient();
   fetchList.mockResolvedValue({
     kind: 'unreachable',
     address: 'http://192.168.1.5:8090',
@@ -22,16 +31,27 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Its clean-up timer would keep Jest running.
+  queries.clear();
   fetchList.mockReset();
 });
 
-test('home screen shows the app name', async () => {
-  await render(<HomeScreen />);
+test('home screen shows the app name, and the links above the courses', async () => {
+  await renderHome();
   expect(screen.getByRole('header', { name: 'Bujhyo?' })).toBeTruthy();
+  const page = JSON.stringify(screen.toJSON());
+  const at = (words: string) => {
+    const index = page.indexOf(words);
+    expect(index).toBeGreaterThan(-1);
+    return index;
+  };
+  expect(at('"Bookmarks"')).toBeLessThan(at('"Courses"'));
+  expect(at('"About"')).toBeLessThan(at('"Courses"'));
 });
 
-test('in development, the home screen lists the lessons of preview mode', async () => {
-  await render(<HomeScreen />);
+test('in development, the home screen also lists the lessons of preview mode', async () => {
+  await renderHome();
+  expect(screen.getByRole('header', { name: 'Courses' })).toBeOnTheScreen();
   expect(screen.getByRole('header', { name: 'Preview lessons' })).toBeOnTheScreen();
   expect(await screen.findByText(/^Can't reach the preview server\./)).toBeOnTheScreen();
 });
@@ -39,22 +59,15 @@ test('in development, the home screen lists the lessons of preview mode', async 
 test('a published build has no preview lessons and asks no preview server', async () => {
   const build = globalThis as unknown as { __DEV__: boolean };
   const development = build.__DEV__;
-  const queries = new QueryClient();
   build.__DEV__ = false;
   try {
-    const { unmount } = await render(
-      <QueryClientProvider client={queries}>
-        <HomeScreen />
-      </QueryClientProvider>,
-    );
+    const { unmount } = await renderHome();
     expect(screen.getByRole('header', { name: 'Bujhyo?' })).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Courses' })).toBeOnTheScreen();
     expect(screen.queryByRole('header', { name: 'Preview lessons' })).toBeNull();
     expect(fetchList).not.toHaveBeenCalled();
     await unmount();
   } finally {
-    // Its clean-up timer would keep Jest running.
-    queries.clear();
     build.__DEV__ = development;
   }
 });

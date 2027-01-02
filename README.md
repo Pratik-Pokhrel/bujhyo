@@ -32,20 +32,22 @@ npm run typecheck                               # TypeScript check
 npm run check:content                           # check every lesson file
 npm run test:tools                              # tests for the content build and preview server scripts
 npm run build:content                           # check the lessons and write content/dist
-npm run build:starter                           # put the published lessons in the Android app (before building it)
+npm run build:starter                           # put the published lessons in the Android app
+                                                # (before a build); dev builds use it, on the web too
 npm run check:content -- --history origin/main  # also check published lessons kept their content
 npx expo install --check                        # after changing packages: compare them with Expo SDK 58
 ```
 
-**Preview mode.** `npm run preview` serves the lesson files in `content/lessons` on port 8090.
-In development, the home screen lists them, and Replay in a lesson loads its file again, so a
-saved change shows when you press Replay. The end screen has no Replay: press Back there, then
-Replay. After "Run my input" with a changed input, at the end of a simulated lesson, Replay
-replays your input and no longer reloads the file. A phone must be on the same network as the
-computer, and the server should only run on a network you trust. Add `-- --host 127.0.0.1` to
-keep the server to this computer, or `-- --root <dir>` to serve the `content/lessons` folder of
-another copy of the repository.
-Published builds contain no preview code.
+**Preview mode.** `npm run preview` serves the lesson files in `content/lessons` on port 8090. In
+development, the home screen lists them under the courses. Lessons opened from a course or from the
+bookmarks are the ones inside the app (the starter pack), and only those under "Preview lessons" are
+read from the files. Replay in a lesson loads its file again, so a saved change shows when you press
+Replay. The end screen has no Replay: press Back there, then Replay. After "Run my input" with a
+changed input, at the end of a simulated lesson, Replay replays your input and no longer reloads the
+file. A phone must be on the same network as the computer, and the server should only run on a
+network you trust. Add `-- --host 127.0.0.1` to keep the server to this computer, or
+`-- --root <dir>` to serve the `content/lessons` folder of another copy of the repository. Published
+builds contain no preview code.
 
 ## Licence
 

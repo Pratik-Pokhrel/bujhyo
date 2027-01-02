@@ -39,9 +39,10 @@ export default function AboutScreen() {
 
         <Section title="Privacy">
           <Words>
-            There are no accounts, no analytics and no advertising. What the app saves, such as your
-            choice of theme, stays on this device, and in your phone's own backup if you use one.
-            The lessons come from a website, which sees ordinary web requests, as any website does.
+            There are no accounts, no analytics and no advertising. What the app saves, such as the
+            lessons you finished, your bookmarks and your choice of theme, stays on this device, and
+            in your phone's own backup if you use one. The lessons come from a website, which sees
+            ordinary web requests, as any website does.
           </Words>
         </Section>
 

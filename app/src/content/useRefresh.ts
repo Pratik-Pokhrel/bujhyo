@@ -12,8 +12,9 @@ export const REFRESH_EVERY = 5 * 60_000;
 /**
  * Keeps the saved lessons up to date in the background: at the start, every few minutes, and when
  * the learner comes back to the app. A refresh that fails, or leaves a lesson behind, is tried
- * again after growing waits (TanStack Query's retries). Development builds play the lesson files on
- * the author's computer instead (preview mode), so they never refresh.
+ * again after growing waits (TanStack Query's retries). A development build does not refresh by
+ * itself: its courses come from the starter pack or the copy saved before, and its preview lessons
+ * from the files on the author's computer.
  */
 export function useRefresh(queries: QueryClient) {
   // A browser tells TanStack Query when the page is looked at again; on a phone the app does.

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 
 import { content } from '@/content';
 import { useAnswer } from '@/content/useAnswer';
@@ -7,6 +7,7 @@ import { LessonMessage } from '@/lesson/LessonMessage';
 import { LessonScreen } from '@/lesson/LessonScreen';
 import { messageFor, unavailableMessage } from '@/lesson/messages';
 import { openLesson } from '@/lesson/open';
+import { completeLesson, setBookmark, useProgress } from '@/progress/progress';
 import { usePageTitle } from '@/ui/usePageTitle';
 
 // Required only in development, so a published app contains no preview code.
@@ -20,19 +21,30 @@ function leave() {
   else router.replace('/');
 }
 
-/** /lesson/<id>: plays the lesson with that id, or says why it cannot. */
+/**
+ * /lesson/<id>: plays the lesson with that id, or says why it cannot. In a development build,
+ * /lesson/<id>?preview=1 plays the lesson file of preview mode; a published build ignores it.
+ */
 export default function LessonRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, preview: fromFiles } = useLocalSearchParams<{ id: string; preview?: string }>();
+  const on = useProgress().bookmarks.includes(id);
+  const learner: LearnerProps = {
+    onFinish: () => completeLesson(id),
+    bookmark: { on, onToggle: () => setBookmark(id, !on) },
+  };
 
-  // A development build plays the lesson files on the author's computer (preview mode).
-  if (__DEV__ && preview !== undefined) {
-    return <preview.PreviewLesson key={id} id={id} onLeave={leave} />;
+  // A lesson opened from "Preview lessons" is read from the files on the author's computer.
+  if (__DEV__ && preview !== undefined && fromFiles !== undefined) {
+    return <preview.PreviewLesson key={id} id={id} onLeave={leave} {...learner} />;
   }
-  return <PublishedLesson key={id} id={id} />;
+  return <PublishedLesson key={id} id={id} {...learner} />;
 }
 
+/** What the lesson screen tells about the learner, and shows of it. */
+type LearnerProps = Pick<ComponentProps<typeof LessonScreen>, 'onFinish' | 'bookmark'>;
+
 /** Plays the lesson from the content store. */
-function PublishedLesson({ id }: { id: string }) {
+function PublishedLesson({ id, ...learner }: { id: string } & LearnerProps) {
   const { answer, loading, reload, reloadFocus, takesFocus } = useAnswer({
     key: ['lesson', id],
     ask: () => content.open(id),
@@ -66,6 +78,7 @@ function PublishedLesson({ id }: { id: string }) {
         key={result.lesson.id}
         lesson={result.lesson}
         onDone={leave}
+        {...learner}
         focusTitle={takesFocus}
       />
     );

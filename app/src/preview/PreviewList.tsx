@@ -9,7 +9,8 @@ import { fetchLessonList, type ListAnswer } from './client';
 
 /**
  * The lessons on the preview server, on the home screen of a development build (plan, Phase 2:
- * preview mode). Published builds list their courses from the content store instead.
+ * preview mode), under the courses. Its links carry `preview`, so that the lesson is read from the
+ * files. Published builds have only the courses.
  */
 export function PreviewList() {
   const theme = useTheme();
@@ -56,7 +57,7 @@ export function PreviewList() {
           lessons.map((lesson) => (
             <View key={lesson.path}>
               <Link
-                href={{ pathname: '/lesson/[id]', params: { id: lesson.id } }}
+                href={{ pathname: '/lesson/[id]', params: { id: lesson.id, preview: '1' } }}
                 style={[styles.link, { color: theme.accent }]}
               >
                 {lesson.title?.trim() || lesson.id}

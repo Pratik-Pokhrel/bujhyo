@@ -21,9 +21,9 @@ type LessonMessageProps = {
 };
 
 /**
- * Shown where a lesson or a course would be when there is none to show: it is still loading,
- * missing, too new or broken, or it cannot be had now (the site or the preview server does not
- * answer, the download is damaged, or it cannot be saved).
+ * Shown where a lesson, a course or the bookmarks would be when there is none to show: it is still
+ * loading, missing, too new or broken, or it cannot be had now (the site or the preview server does
+ * not answer, the download is damaged, or it cannot be saved).
  */
 export function LessonMessage({
   title,

@@ -181,6 +181,29 @@ describe('the lesson screen', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  test('tells the caller at Finish, and shows a bookmark button only when given one', async () => {
+    const onFinish = jest.fn();
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} onFinish={onFinish} />);
+    expect(screen.queryByRole('togglebutton')).toBeNull();
+    await pressTimes('Next', 3);
+    await press('Page 7');
+    await pressTimes('Next', 4);
+    await press('Back');
+    await press('Next');
+    expect(onFinish).not.toHaveBeenCalled();
+    await press('Finish');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  test('puts the bookmark button before the step label, away from the top right', async () => {
+    const bookmark = { on: false, onToggle: jest.fn() };
+    await render(<LessonScreen lesson={lesson} onDone={jest.fn()} bookmark={bookmark} />);
+    const page = JSON.stringify(screen.toJSON());
+    const button = page.indexOf('"accessibilityLabel":"Bookmark"');
+    expect(button).toBeGreaterThan(-1);
+    expect(button).toBeLessThan(page.indexOf('"Step 1 of 8"'));
+  });
+
   test('Back from the end shows the last step again', async () => {
     await renderLesson();
     await pressTimes('Next', 3);

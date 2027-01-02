@@ -17,6 +17,7 @@ import { glowStyle } from '@/theme/colors';
 import { useTheme } from '@/theme/useTheme';
 import { Button } from '@/ui/Button';
 
+import { BookmarkButton } from './BookmarkButton';
 import { Controls } from './Controls';
 import { isDeepEqual } from './form';
 import type { PlayableLesson } from './open';
@@ -33,6 +34,13 @@ type LessonScreenProps = {
   lesson: PlayableLesson;
   /** Done, at the end of the lesson. */
   onDone: () => void;
+  /**
+   * Called on Finish after the last step of the lesson itself, not of the learner's own input,
+   * and again each time the lesson is played to its end.
+   */
+  onFinish?: () => void;
+  /** Whether the lesson is bookmarked. Without it, the screen shows no bookmark button. */
+  bookmark?: { on: boolean; onToggle: () => void };
   /**
    * Opens the lesson at this step, counted from 0, and plays the step as Replay does. Preview
    * mode uses it to show a lesson again after its file changed. A step past the end means the
@@ -77,6 +85,7 @@ export function LessonScreen(props: LessonScreenProps) {
         key={tried.run}
         lesson={tried.own}
         onDone={props.onDone}
+        bookmark={props.bookmark}
         onTry={onTry}
         rerun
         ownInput
@@ -106,6 +115,8 @@ type LessonPlayerProps = LessonScreenProps & {
 function LessonPlayer({
   lesson,
   onDone,
+  onFinish,
+  bookmark,
   resumeAt,
   onReplay,
   onMove,
@@ -166,6 +177,7 @@ function LessonPlayer({
     toTop();
     dispatch({ type });
     onMove?.();
+    if (type === 'next' && lastStep) onFinish?.();
   };
   const replay = () => {
     toTop();
@@ -195,10 +207,16 @@ function LessonPlayer({
         keyboardShouldPersistTaps="handled"
       >
         <View style={[styles.column, styles.content]}>
-          <Progress
-            label={player.finished ? 'Lesson complete' : `Step ${player.step + 1} of ${steps.length}`}
-            share={player.finished ? 1 : (player.step + 1) / steps.length}
-          />
+          <View style={styles.progressRow}>
+            {/* On the left: Expo Go puts its own floating button in the top right corner. */}
+            {bookmark === undefined ? null : <BookmarkButton {...bookmark} />}
+            <Progress
+              label={
+                player.finished ? 'Lesson complete' : `Step ${player.step + 1} of ${steps.length}`
+              }
+              share={player.finished ? 1 : (player.step + 1) / steps.length}
+            />
+          </View>
           <Text
             ref={title}
             accessibilityRole="header"
@@ -287,7 +305,7 @@ function Progress({ label, share }: { label: string; share: number }) {
   const theme = useTheme();
 
   return (
-    <View style={styles.progressRow}>
+    <>
       <View
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
@@ -302,7 +320,7 @@ function Progress({ label, share }: { label: string; share: number }) {
         />
       </View>
       <Text style={[styles.progress, { color: theme.textSecondary }]}>{label}</Text>
-    </View>
+    </>
   );
 }
 

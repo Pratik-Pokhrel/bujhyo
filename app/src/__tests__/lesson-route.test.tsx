@@ -99,7 +99,7 @@ describe('/lesson/<id> in development (preview mode)', () => {
       const data = id === other.id ? other : sample;
       return { kind: 'file', text: JSON.stringify(data), data };
     });
-    await renderRouter(routes, { initialUrl: '/lesson/dev-sample' });
+    await renderRouter(routes, { initialUrl: '/lesson/dev-sample?preview=1' });
     await screen.findByRole('header', { name: sample.title });
 
     // Changes the id without leaving the screen.
@@ -109,7 +109,7 @@ describe('/lesson/<id> in development (preview mode)', () => {
   });
 
   test('says when no lesson file has that id, and Back goes home', async () => {
-    await renderRouter(routes, { initialUrl: '/lesson/nothing-here' });
+    await renderRouter(routes, { initialUrl: '/lesson/nothing-here?preview=1' });
     expect(await screen.findByRole('header', { name: 'Lesson not found' })).toBeOnTheScreen();
     expect(
       screen.getByText('No lesson file on the preview server has the id "nothing-here".'),
@@ -134,6 +134,15 @@ describe('/lesson/<id> in a published build', () => {
       expect(open).toHaveBeenCalledWith('dev-sample');
       // Once per start, not once per screen.
       expect(refresh).toHaveBeenCalledTimes(1);
+      expect(fetchFile).not.toHaveBeenCalled();
+    }));
+
+  test('ignores the preview mark in the address', () =>
+    published(async () => {
+      open.mockResolvedValue({ kind: 'file', data: sample });
+      await renderRouter(routes, { initialUrl: '/lesson/dev-sample?preview=1' });
+      expect(await screen.findByRole('header', { name: sample.title })).toBeOnTheScreen();
+      expect(open).toHaveBeenCalledWith('dev-sample');
       expect(fetchFile).not.toHaveBeenCalled();
     }));
 
