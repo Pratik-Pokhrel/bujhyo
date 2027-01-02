@@ -42,6 +42,8 @@ describe('the preview lessons on the home screen', () => {
 
     await fireEvent.press(screen.getByText('Lesson A'));
     expect(screen).toHavePathname('/lesson/os-a');
+    // Says that the lesson is to be read from the files, not from the app's own copy.
+    expect(screen).toHaveSearchParams({ id: 'os-a', preview: '1' });
   });
 
   test('names a lesson by its id when its title is blank', async () => {

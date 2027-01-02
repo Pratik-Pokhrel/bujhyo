@@ -126,6 +126,28 @@ describe('try your own input', () => {
     expect(field('Pages requested').props.value).toBe('1, 2, 1');
   });
 
+  test('only the lesson itself counts as finished, and the bookmark button stays', async () => {
+    const onFinish = jest.fn();
+    const bookmark = { on: true, onToggle: jest.fn() };
+    const lesson = open(simulatedFile);
+    await render(
+      <LessonScreen lesson={lesson} onDone={jest.fn()} onFinish={onFinish} bookmark={bookmark} />,
+    );
+    for (let step = 0; step < 6; step++) await press('Next');
+    await press('Page 2');
+    for (let step = 0; step < 3; step++) await press('Next');
+    await press('Finish');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+
+    await fireEvent.changeText(field('Pages requested'), '1, 2, 1');
+    await press('Run my input');
+    for (let step = 0; step < 4; step++) await press('Next');
+    await press('Finish');
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('togglebutton', { name: 'Bookmark' }));
+    expect(bookmark.onToggle).toHaveBeenCalledTimes(1);
+  });
+
   test('a limit the lesson sets shows a message and keeps the lesson where it is', async () => {
     await toTheEnd();
     await fireEvent.changeText(field('Frames'), '9');

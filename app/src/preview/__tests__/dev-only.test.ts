@@ -4,11 +4,12 @@
  */
 import ts from 'typescript';
 
+import { parseSource, requiredInDevelopment } from '@/testing/source';
+
 // The app is type-checked without Node's types, so what the test uses of Node is typed here.
 declare const __dirname: string;
-const { readdirSync, readFileSync } = jest.requireActual<{
+const { readdirSync } = jest.requireActual<{
   readdirSync(folder: string, options: { recursive: true }): string[];
-  readFileSync(file: string, encoding: 'utf8'): string;
 }>('node:fs');
 const path = jest.requireActual<{
   sep: string;
@@ -43,19 +44,12 @@ function allowed(name: ts.StringLiteralLike) {
   const use = name.parent;
   // typeof import('…'): types are erased.
   if (ts.isLiteralTypeNode(use) && ts.isImportTypeNode(use.parent)) return true;
-  return (
-    name.text.startsWith('@/preview/') &&
-    ts.isCallExpression(use) &&
-    use.expression.getText() === 'require' &&
-    ts.isConditionalExpression(use.parent) &&
-    use.parent.condition.getText() === '__DEV__' &&
-    use.parent.whenTrue === use
-  );
+  return name.text.startsWith('@/preview/') && requiredInDevelopment(name);
 }
 
 /** Every place where a file names a preview module. */
 function previewUses(file: string) {
-  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  const source = parseSource(file);
   const uses: { where: string; allowed: boolean }[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isStringLiteralLike(node) && isPreview(file, node.text)) {

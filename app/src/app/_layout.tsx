@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme as Navigation
 import { useEffect, useState } from 'react';
 
 import { useRefresh } from '@/content/useRefresh';
+import { loadProgress } from '@/progress/progress';
 import { colors } from '@/theme/colors';
 import { loadScheme, useScheme, type Scheme } from '@/theme/scheme';
 import { useBrowserColorScheme } from '@/theme/useBrowserColorScheme';
@@ -36,11 +37,12 @@ export default function RootLayout() {
   useBrowserColorScheme(scheme);
   useBrowserFocusRing(colors[scheme].accent);
 
-  // The saved colour set is read before the first screen draws, so a learner who chose light
-  // never sees a dark screen first. Reading it takes a few milliseconds.
+  // The saved colour set and progress are read before the first screen draws, so a learner who
+  // chose light never sees a dark screen first, nor their lessons as not done. Reading them takes
+  // a few milliseconds.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    loadScheme().finally(() => setReady(true));
+    Promise.all([loadScheme(), loadProgress()]).finally(() => setReady(true));
   }, []);
   // In the background: fetches new and changed lessons.
   useRefresh(queries);

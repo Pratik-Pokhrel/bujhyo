@@ -57,7 +57,7 @@ export function unavailableMessage(reason: Failure): MessageText {
   }
 }
 
-/** For the home and course screens, which list the lessons. */
+/** For the home, course and bookmarks screens, which list the lessons. */
 export const listLoading: MessageText = { title: 'Loading the lessons', detail: 'One moment.' };
 export const listUnavailable: MessageText = {
   title: "The lessons can't be loaded",
@@ -71,3 +71,9 @@ export const courseMissing = (id: string): MessageText => ({
 /** "1 lesson", "5 lessons". */
 export const counted = (count: number, thing: string) =>
   `${count} ${thing}${count === 1 ? '' : 's'}`;
+
+/** "5 lessons", or "5 lessons, 2 done" once the learner finished some of them. */
+export function lessonsDone(lessons: readonly { id: string }[], completed: readonly string[]) {
+  const done = lessons.filter(({ id }) => completed.includes(id)).length;
+  return `${counted(lessons.length, 'lesson')}${done === 0 ? '' : `, ${done} done`}`;
+}

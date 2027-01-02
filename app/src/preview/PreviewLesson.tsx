@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 
 import { LessonMessage } from '@/lesson/LessonMessage';
 import { LessonScreen } from '@/lesson/LessonScreen';
@@ -13,17 +13,21 @@ type View =
   | { kind: 'lesson'; lesson: PlayableLesson; load: number; resumeAt?: number }
   | ({ kind: 'message' } & MessageText);
 
-type PreviewLessonProps = { id: string; onLeave: () => void };
+/** What to do at Finish, and the bookmark, go to the lesson screen as they are. */
+type PreviewLessonProps = { id: string; onLeave: () => void } & Pick<
+  ComponentProps<typeof LessonScreen>,
+  'onFinish' | 'bookmark'
+>;
 
 /**
- * /lesson/<id> in a development build (plan, Phase 2: preview mode). It plays the lesson file
- * with that id from the preview server on the author's computer. Replay loads the file again:
+ * /lesson/<id>?preview=1 in a development build (plan, Phase 2: preview mode). It plays the lesson
+ * file with that id from the preview server on the author's computer. Replay loads the file again:
  * when it changed, the lesson opens again at the same step and plays it, so saving the file
  * and pressing Replay shows the change. The answer counts only while the author is still where
  * they pressed Replay: after Next, Back or an answer it is dropped, so that it cannot throw them
  * back. When the file cannot be played, the message says why, and Reload tries again.
  */
-export function PreviewLesson({ id, onLeave }: PreviewLessonProps) {
+export function PreviewLesson({ id, onLeave, ...learner }: PreviewLessonProps) {
   const [view, setView] = useState<View>({ kind: 'loading' });
   // Only the newest load may change the view: an older answer can arrive after it. Moving on in
   // the lesson also advances the count, so that a load still under way no longer counts.
@@ -79,6 +83,7 @@ export function PreviewLesson({ id, onLeave }: PreviewLessonProps) {
           onReplay={replayed}
           onMove={moved}
           onDone={onLeave}
+          {...learner}
         />
       );
     case 'message':

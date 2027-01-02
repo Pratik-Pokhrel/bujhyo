@@ -2,14 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { lessonsOf, startWith } from '@/content/courses';
+import { lessonsOf } from '@/content/courses';
 import type { Manifest } from '@/content/manifest';
 import { useLibrary } from '@/content/useLibrary';
 import { LessonMessage } from '@/lesson/LessonMessage';
-import { counted, courseMissing, listLoading, listUnavailable } from '@/lesson/messages';
+import { courseMissing, lessonsDone, listLoading, listUnavailable } from '@/lesson/messages';
 import { focusable, useTakeFocus } from '@/lesson/useTakeFocus';
+import { useProgress } from '@/progress/progress';
 import { useTheme } from '@/theme/useTheme';
-import { LinkCard } from '@/ui/LinkCard';
+import { LessonCard } from '@/ui/LessonCard';
 import { TextLink } from '@/ui/TextLink';
 import { usePageTitle } from '@/ui/usePageTitle';
 
@@ -51,8 +52,8 @@ function CourseScreen({ course, library, focusTitle }: CourseScreenProps) {
   const theme = useTheme();
   const title = useTakeFocus(focusTitle);
   const lessons = lessonsOf(library, course.id);
+  const { completed } = useProgress();
   usePageTitle(course.title);
-  const note = [styles.note, { color: theme.textSecondary }];
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -66,23 +67,12 @@ function CourseScreen({ course, library, focusTitle }: CourseScreenProps) {
         >
           {course.title}
         </Text>
-        <Text style={note}>{counted(lessons.length, 'lesson')}</Text>
-        {lessons.map((lesson) => {
-          const first = startWith(library, lesson);
-          return (
-            <LinkCard
-              key={lesson.id}
-              href={{ pathname: '/lesson/[id]', params: { id: lesson.id } }}
-              title={lesson.title}
-            >
-              <Text style={[styles.summary, { color: theme.text }]}>{lesson.summary}</Text>
-              <Text style={note}>{counted(lesson.minutes, 'minute')}</Text>
-              {first.length === 0 ? null : (
-                <Text style={note}>{`Start with: ${first.join(', ')}`}</Text>
-              )}
-            </LinkCard>
-          );
-        })}
+        <Text style={[styles.note, { color: theme.textSecondary }]}>
+          {lessonsDone(lessons, completed)}
+        </Text>
+        {lessons.map((lesson) => (
+          <LessonCard key={lesson.id} lesson={lesson} library={library} showBookmark />
+        ))}
       </ScrollView>
     </SafeAreaView>
   );
@@ -93,6 +83,5 @@ const styles = StyleSheet.create({
   /** One column, never wider than a phone held upright, centred on a wide screen. */
   content: { width: '100%', maxWidth: 640, alignSelf: 'center', padding: 24, gap: 12 },
   title: { fontSize: 30, fontWeight: '300', letterSpacing: -0.3 },
-  summary: { fontSize: 16, lineHeight: 23 },
   note: { fontSize: 15, lineHeight: 21 },
 });
